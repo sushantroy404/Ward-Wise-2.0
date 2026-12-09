@@ -1,0 +1,237 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Marketplace — Nepal Community Network</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'alert': '#C8372D',
+        'on-alert': '#FFFEF9',
+        'online': '#3E9B6B',
+        'on-online': '#181A17',
+        'amber': '#C99A2E',
+        'on-amber': '#181A17',
+        'light-surface': '#FCFAF2',
+        'light-surface-container': '#FFFEF9',
+        'light-surface-hover': '#F5F2E6',
+        'light-outline': '#E6E2D3',
+        'light-on-surface': '#181A17',
+        'light-on-surface-variant': '#545750',
+        'light-primary': '#1E3D33',
+        'light-on-primary': '#FFFEF9',
+        'light-primary-container': '#E8EFEA',
+        'light-on-primary-container': '#1E3D33',
+        'dark-surface': '#131310',
+        'dark-surface-container': '#1B1B17',
+        'dark-surface-hover': '#25251F',
+        'dark-outline': '#2D2D26',
+        'dark-on-surface': '#F2F0E8',
+        'dark-on-surface-variant': '#A19F95',
+        'dark-primary': '#6EE7B7',
+        'dark-on-primary': '#131310',
+        'dark-primary-container': '#1E3D33',
+        'dark-on-primary-container': '#6EE7B7',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'title-lg': ['20px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-md-strong': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', fontWeight: '600' }],
+        'body-sm': ['13px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-xs': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .subtle-scrollbar::-webkit-scrollbar { width: 8px; }
+    .subtle-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .subtle-scrollbar::-webkit-scrollbar-thumb { background: rgba(230, 226, 211, 0.7); border-radius: 9999px; }
+    .atmospheric-canvas {
+      background-color: #D2CBB9;
+      background-image:
+        radial-gradient(ellipse 80% 70% at 12% 15%, rgba(221, 215, 199, 0.92) 0%, rgba(210, 203, 185, 0.45) 48%, rgba(190, 183, 166, 0) 100%),
+        linear-gradient(135deg, #DDD7C7 0%, #D2CBB9 36%, #C8C1B0 68%, #BEB7A6 100%);
+    }
+    .frosted-sidebar {
+      background: rgba(252, 250, 242, 0.72);
+      backdrop-filter: blur(20px) saturate(125%);
+      -webkit-backdrop-filter: blur(20px) saturate(125%);
+      border: 1px solid rgba(255, 254, 249, 0.85);
+      box-shadow: 0 8px 24px rgba(24, 26, 23, 0.08), inset 0 1px 0 rgba(255, 254, 249, 0.75);
+    }
+  </style>
+</head>
+<body class="text-light-on-surface font-body antialiased min-h-[1024px] relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="fixed inset-0 -z-10 pointer-events-none atmospheric-canvas"></div>
+
+  <header class="fixed top-0 left-0 right-0 h-14 bg-light-surface-container/85 backdrop-blur-md border-b border-light-outline z-40 px-md flex items-center justify-between gap-md">
+    <div class="flex items-center gap-sm min-w-0 lg:w-[248px] xl:w-[264px]">
+      <a href="#home" aria-label="Home" class="shrink-0 w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">eco</span></a>
+      <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="relative flex items-center flex-1">
+        <span class="sr-only font-label text-label-md" data-design-text-token="label-md">Search</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-md pointer-events-none">search</span>
+        <input type="search" placeholder="Search Nepal Community" class="w-full h-9 rounded-full bg-light-surface-hover border border-light-outline pl-10 pr-md font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:ring-2 focus:ring-light-primary">
+      </label>
+    </div>
+    <nav aria-label="Primary" class="hidden md:flex items-center justify-center h-full flex-1 max-w-[560px]">
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover"><span class="material-symbols-outlined text-[20px]">home</span><span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Home</span></button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover"><span class="material-symbols-outlined text-[20px]">explore</span><span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Explore</span></button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover"><span class="material-symbols-outlined text-[20px]">groups</span><span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Communities</span></button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-sm flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover"><span class="relative inline-flex items-center"><span class="material-symbols-outlined text-[20px]">notifications</span><span data-design-text-token="label-xs" class="absolute -top-1.5 -right-2 min-w-4 h-4 px-xs rounded-full bg-alert text-on-alert font-label text-label-xs flex items-center justify-center">5</span></span><span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Notifications</span></button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover"><span class="material-symbols-outlined text-[20px]">person</span><span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Profile</span></button>
+    </nav>
+    <div class="flex items-center justify-end gap-sm lg:w-[248px] xl:w-[264px]">
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Create listing" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-hover text-light-on-surface hover:bg-light-outline"><span class="material-symbols-outlined text-[20px]">add</span></button>
+      <button type="button" data-component-id="avatar-editable" data-component-type="avatar" data-component-variant="editable" aria-label="Account menu" class="relative inline-flex items-center justify-center w-9 h-9 rounded-full"><img src="https://lh3.googleusercontent.com/aida/ALJJyrDC5SlyXROYuuv3-nZRg-jdjoDI-ws_OOb0Gt9bTHG1fH8Vl2e7C6UE-6qf3WRMGjdwLbK0iD9N7ONfKVtnnoQt83zwgQp_8ppBAmsL0RDHsRNAjGvr27or0i_pMnQqdI_Vqd-s0jmo8QqyLBcWV3zlGQnVVsVMQXAY3wcsiX4s9Bk6u6tJ88bnarMO8Z6ryX2wSiTzcU0LgLp4iHNCCyoeBswsyjjTAhuQ8ELtqhaXQkCnbxBQY2In" alt="Sita Gurung" class="w-9 h-9 rounded-full object-cover border border-light-outline"></button>
+    </div>
+  </header>
+
+  <div class="pt-14 min-h-[1024px] max-w-[1680px] mx-auto px-lg py-lg flex items-start gap-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside aria-label="Left navigation" class="hidden lg:flex flex-col justify-between w-[248px] xl:w-[264px] shrink-0 sticky top-[68px] h-[calc(1024px-80px)] overflow-y-auto subtle-scrollbar frosted-sidebar rounded p-sm" data-stitch-vh="h-[calc(1024px-80px)]===h-[calc(100vh-80px)]">
+      <div>
+        <a href="#profile" class="flex items-center gap-sm px-sm py-sm rounded hover:bg-light-surface-container/60 mb-xs">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDC5SlyXROYuuv3-nZRg-jdjoDI-ws_OOb0Gt9bTHG1fH8Vl2e7C6UE-6qf3WRMGjdwLbK0iD9N7ONfKVtnnoQt83zwgQp_8ppBAmsL0RDHsRNAjGvr27or0i_pMnQqdI_Vqd-s0jmo8QqyLBcWV3zlGQnVVsVMQXAY3wcsiX4s9Bk6u6tJ88bnarMO8Z6ryX2wSiTzcU0LgLp4iHNCCyoeBswsyjjTAhuQ8ELtqhaXQkCnbxBQY2In" alt="Sita Gurung" class="w-9 h-9 rounded-full object-cover border border-light-outline shrink-0">
+          <div class="min-w-0"><p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Sita Gurung</p><p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Dhulikhel, Kavre</p></div>
+        </a>
+        <hr class="border-light-outline/80 my-xs mx-xs">
+        <ul class="flex flex-col gap-0.5">
+          <li><a href="#home" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60"><span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">home</span><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Home</span></a></li>
+          <li><a href="#explore" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60"><span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">explore</span><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Explore</span></a></li>
+          <li><a href="#following" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60"><span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" data-original-icon="person_add_check">circle</span><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Following</span></a></li>
+          <li><a href="#communities" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60"><span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">groups</span><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Communities</span></a></li>
+          <li><a href="#notifications" class="flex items-center justify-between px-sm py-xs rounded hover:bg-light-surface-container/60"><div class="flex items-center gap-sm"><span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">notifications</span><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Notifications</span></div><span data-design-text-token="label-xs" class="px-xs py-0.5 rounded-full bg-alert text-on-alert font-label text-label-xs">5</span></a></li>
+          <li><a href="#saved" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60"><span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">bookmark</span><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Saved Posts</span></a></li>
+          <li><a href="#events" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60"><span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">event</span><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Events</span></a></li>
+          <li><a href="#marketplace" class="flex items-center gap-sm px-sm py-xs rounded bg-light-surface-container border border-light-outline shadow-sm"><span class="material-symbols-outlined text-[20px] text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;">storefront</span><span data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface">Marketplace</span></a></li>
+        </ul>
+        <hr class="border-light-outline/80 my-sm mx-xs">
+        <a href="#gemini-insights" class="flex items-center gap-sm px-sm py-xs rounded bg-light-primary-container text-light-on-primary-container hover:bg-light-outline">
+          <span class="w-6 h-6 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0"><svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12.4 7.3 16.7 11.6 22 12C16.7 12.4 12.4 16.7 12 22C11.6 16.7 7.3 12.4 2 12C7.3 11.6 11.6 7.3 12 2Z"></path></svg></span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Gemini Insights</span>
+        </a>
+      </div>
+      <footer class="px-sm pt-sm pb-xs"><p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant">Privacy · Terms · Guidelines · © 2026</p></footer>
+    </aside>
+
+    <main class="flex-1 min-w-0 flex flex-col gap-md">
+      <!-- MARKETPLACE HEADER & FILTERS -->
+      <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-lg flex flex-col gap-sm">
+        <div class="flex flex-wrap items-center justify-between gap-md">
+          <div>
+            <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Community Marketplace</h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Local crafts, farm produce, and community listings across Nepal.</p>
+          </div>
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center gap-xs py-sm px-lg rounded bg-light-primary text-light-on-primary hover:opacity-95">
+            <span class="material-symbols-outlined text-[18px]">add</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Create Listing</span>
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-xs">
+          <button type="button" class="px-md py-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md"><span data-design-text-token="label-md">All Listings</span></button>
+          <button type="button" class="px-md py-xs rounded-full bg-light-surface-hover border border-light-outline text-light-on-surface font-label text-label-md"><span data-design-text-token="label-md">Handicrafts</span></button>
+          <button type="button" class="px-md py-xs rounded-full bg-light-surface-hover border border-light-outline text-light-on-surface font-label text-label-md"><span data-design-text-token="label-md">Tea &amp; Produce</span></button>
+          <button type="button" class="px-md py-xs rounded-full bg-light-surface-hover border border-light-outline text-light-on-surface font-label text-label-md"><span data-design-text-token="label-md">Books &amp; Study</span></button>
+          <button type="button" class="px-md py-xs rounded-full bg-light-surface-hover border border-light-outline text-light-on-surface font-label text-label-md"><span data-design-text-token="label-md">Local Services</span></button>
+        </div>
+      </section>
+
+      <!-- PRODUCT GRID -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-md">
+        <article class="bg-light-surface-container border border-light-outline rounded shadow-sm overflow-hidden flex flex-col">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrABGPWUT4QQ1nHZd-41eAPJmBgXIKDUEZnYfxqnDpdmamAL58oM5Kq6C87jR7VYYLGk3h8-u87kXm3zoB9po1fJr8mfRYHjlQmcEVzU8761RsoDLAeuFeIiBHQKI8XSr5yJ46cnpELBzOJD9t94hJVffB80BQjJysc9tv5CdzfM55fCmbbg_HiZvnIewLv1zwT6JVZwz2y8_vEDMrEXUwRs_bGZkn-iS1EfxXtNPSikSMcc5cVHEADa99Y" alt="Palpali Dhaka Shawl" class="w-full h-40 object-cover">
+          <div class="p-md flex flex-col gap-xs">
+            <p data-design-text-token="label-md" class="font-label text-label-md text-light-primary tabular-nums">NPR 1,850</p>
+            <h2 data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Palpali Dhaka Handwoven Shawl</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Tansen Looms · Dhulikhel pickup</p>
+          </div>
+        </article>
+        <article class="bg-light-surface-container border border-light-outline rounded shadow-sm overflow-hidden flex flex-col">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrA6OLUWqhdj8UdXPWfgfdK3vnDc3dQMHtVcobqzfKz204mTNbstpKGx4XtCUCD0Zfs0r2ba3XbhAYlh0apFTxrTCxqJwTJhB-fydSUKLFLEr6aIO0-gq0Td9X590TBP6EmTOS6YFGXj6dnZNs6_YCjETtyik7vtvcyjIVIJJp6tKDdgbJ_wYOVKkCfBl4mVmOEpHATwXHXjhXNNLHI6-GAI2IAZ0xNpxbNXTxp39oJVlGzm6Tyoi9o" alt="Ilam Orthodox Tea" class="w-full h-40 object-cover">
+          <div class="p-md flex flex-col gap-xs">
+            <p data-design-text-token="label-md" class="font-label text-label-md text-light-primary tabular-nums">NPR 650</p>
+            <h2 data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Ilam First-Flush Orthodox Tea (250g)</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Kanyam Growers · Patan &amp; Banepa</p>
+          </div>
+        </article>
+        <article class="bg-light-surface-container border border-light-outline rounded shadow-sm overflow-hidden flex flex-col">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAefZqclY7EybioeJ_fezVG7BhgHLST_g9pBqK7Z-uhXkoch_4Li-L1X1CmZyp1ELvqYKPLkX4PlQmPPQj9fHsdiHJRUupL8vzf64Zd0CLIotQyV6p6w6LM8hcjngHxY-EvIKqL6fOAT5eFeLs2hjApvAGb4yxoGxOIqKYB5EtEilTLIVGr6M4R-5UrYOR4cuM9dAXeyHS-53NGqmQ7auYfldJk15fCrkKGTBF8Oyebitmr" alt="Bhaktapur Ceramic Tea Set" class="w-full h-40 object-cover">
+          <div class="p-md flex flex-col gap-xs">
+            <p data-design-text-token="label-md" class="font-label text-label-md text-light-primary tabular-nums">NPR 2,400</p>
+            <h2 data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Bhaktapur Stoneware Tea Set</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Pottery Square Guild · Bhaktapur</p>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR: PRODUCT DETAIL & SELLER PROFILE PREVIEW -->
+    <aside aria-label="Selected listing" class="hidden md:flex flex-col gap-md w-[312px] xl:w-[336px] shrink-0">
+      <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-md flex flex-col gap-sm">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Listing detail</h2>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs text-light-primary uppercase">In stock</span>
+        </div>
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrABGPWUT4QQ1nHZd-41eAPJmBgXIKDUEZnYfxqnDpdmamAL58oM5Kq6C87jR7VYYLGk3h8-u87kXm3zoB9po1fJr8mfRYHjlQmcEVzU8761RsoDLAeuFeIiBHQKI8XSr5yJ46cnpELBzOJD9t94hJVffB80BQjJysc9tv5CdzfM55fCmbbg_HiZvnIewLv1zwT6JVZwz2y8_vEDMrEXUwRs_bGZkn-iS1EfxXtNPSikSMcc5cVHEADa99Y" alt="Palpali Dhaka Shawl" class="w-full h-36 object-cover rounded border border-light-outline">
+        <div>
+          <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface">Palpali Dhaka Handwoven Shawl</p>
+          <p data-design-text-token="title-md" class="font-title text-title-md text-light-primary tabular-nums">NPR 1,850</p>
+        </div>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">Traditional cotton Dhaka weave crafted in Palpa. Available for local meetup in Dhulikhel Bazaar or Banepa.</p>
+        <div class="p-sm rounded bg-light-surface-hover border border-light-outline flex items-center gap-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCRnMwUGhcLp2zQy-4AOJ1P5EGaJ8YI3MMEIftqS9aj3fpzG1cLe5iTSYTHEBC10ar7_wit-uv8MDWHI8rF2dPzPSA-aZKq0IgWAtv5jnUc_JwsWv9vjzKcG1l7HgSHi1UdLOo-S2YVa9v26N7iYTzb2XxWILuaBcpgDcNMkempgrHsTYfvZQOFb3ps35zxURNtAEPPtQcDcq64H9CWq2Wzd8_2aP8QBcm_cKdfahKgM4Wdf8J3_JXq" alt="Tansen Looms" class="w-9 h-9 rounded-full object-cover border border-light-outline shrink-0">
+          <div class="min-w-0">
+            <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Tansen Looms Cooperative</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Verified community seller · Kavre</p>
+          </div>
+        </div>
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center w-full py-sm px-lg rounded bg-light-primary text-light-on-primary hover:opacity-95"><span data-design-text-token="label-md" class="font-label text-label-md">Ask Seller in Comments</span></button>
+      </section>
+    </aside>
+  </div>
+
+
+</body></html>

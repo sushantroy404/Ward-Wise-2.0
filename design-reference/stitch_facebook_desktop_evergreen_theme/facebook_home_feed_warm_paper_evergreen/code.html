@@ -1,0 +1,703 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home Feed — Nepal Community Network</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'alert': '#C8372D',
+        'on-alert': '#FFFEF9',
+        'online': '#3E9B6B',
+        'on-online': '#181A17',
+        'amber': '#C99A2E',
+        'on-amber': '#181A17',
+        'light-surface': '#FCFAF2',
+        'light-surface-container': '#FFFEF9',
+        'light-surface-hover': '#F5F2E6',
+        'light-outline': '#E6E2D3',
+        'light-on-surface': '#181A17',
+        'light-on-surface-variant': '#545750',
+        'light-primary': '#1E3D33',
+        'light-on-primary': '#FFFEF9',
+        'light-primary-container': '#E8EFEA',
+        'light-on-primary-container': '#1E3D33',
+        'dark-surface': '#131310',
+        'dark-surface-container': '#1B1B17',
+        'dark-surface-hover': '#25251F',
+        'dark-outline': '#2D2D26',
+        'dark-on-surface': '#F2F0E8',
+        'dark-on-surface-variant': '#A19F95',
+        'dark-primary': '#6EE7B7',
+        'dark-on-primary': '#131310',
+        'dark-primary-container': '#1E3D33',
+        'dark-on-primary-container': '#6EE7B7',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'title-lg': ['20px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-md-strong': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', fontWeight: '600' }],
+        'body-sm': ['13px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-xs': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .subtle-scrollbar::-webkit-scrollbar { width: 8px; }
+    .subtle-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .subtle-scrollbar::-webkit-scrollbar-thumb { background: rgba(230, 226, 211, 0.7); border-radius: 9999px; }
+    .atmospheric-canvas {
+      background-color: #D2CBB9;
+      background-image:
+        radial-gradient(ellipse 80% 70% at 12% 15%, rgba(221, 215, 199, 0.92) 0%, rgba(210, 203, 185, 0.45) 48%, rgba(190, 183, 166, 0) 100%),
+        linear-gradient(135deg, #DDD7C7 0%, #D2CBB9 36%, #C8C1B0 68%, #BEB7A6 100%);
+    }
+    .frosted-sidebar {
+      background: rgba(252, 250, 242, 0.72);
+      backdrop-filter: blur(20px) saturate(125%);
+      -webkit-backdrop-filter: blur(20px) saturate(125%);
+      border: 1px solid rgba(255, 254, 249, 0.85);
+      box-shadow: 0 8px 24px rgba(24, 26, 23, 0.08), inset 0 1px 0 rgba(255, 254, 249, 0.75);
+    }
+  </style>
+</head>
+<body class="text-light-on-surface font-body antialiased min-h-[1024px] relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- CONTINUOUS WARM BEIGE TO TAUPE BACKGROUND VISIBLE BETWEEN CARDS & THROUGH FROSTED SIDEBAR -->
+  <div class="fixed inset-0 -z-10 pointer-events-none atmospheric-canvas"></div>
+
+  <!-- FIXED 56PX TOP NAVIGATION BAR -->
+  <header class="fixed top-0 left-0 right-0 h-14 bg-light-surface-container/85 backdrop-blur-md border-b border-light-outline z-40 px-md flex items-center justify-between gap-md">
+    <div class="flex items-center gap-sm min-w-0 lg:w-[248px] xl:w-[264px]">
+      <a href="#home" aria-label="Home" class="shrink-0 w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">eco</span>
+      </a>
+      <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="relative flex items-center flex-1">
+        <span class="sr-only font-label text-label-md" data-design-text-token="label-md">Search</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-md pointer-events-none">search</span>
+        <input type="search" placeholder="Search Nepal Community" class="w-full h-9 rounded-full bg-light-surface-hover border border-light-outline pl-10 pr-md font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:ring-2 focus:ring-light-primary">
+      </label>
+    </div>
+
+    <nav aria-label="Primary" class="hidden md:flex items-center justify-center h-full flex-1 max-w-[560px]">
+      <button type="button" aria-current="page" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-full px-sm text-light-primary border-b-[3px] border-light-primary transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Home</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">explore</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Explore</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">groups</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Communities</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-sm flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="relative inline-flex items-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+          <span data-design-text-token="label-xs" class="absolute -top-1.5 -right-2 min-w-4 h-4 px-xs rounded-full bg-alert text-on-alert font-label text-label-xs flex items-center justify-center">5</span>
+        </span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Notifications</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Profile</span>
+      </button>
+    </nav>
+
+    <div class="flex items-center justify-end gap-sm lg:w-[248px] xl:w-[264px]">
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Create post" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-hover text-light-on-surface transition-colors duration-state-change hover:bg-light-outline">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+      </button>
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Menu" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-hover text-light-on-surface transition-colors duration-state-change hover:bg-light-outline">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">apps</span>
+      </button>
+      <button type="button" data-component-id="avatar-editable" data-component-type="avatar" data-component-variant="editable" aria-label="Account menu" class="relative inline-flex items-center justify-center w-9 h-9 rounded-full">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDUL3HgEZOcy40lfNDI2ijAyVDVu-uXYROO_NcJTFxbKeV-MY0f6QghP8Yt3-f-FOXfE0Zurx0LPS4Z70HXf1HR8R78QwfFJDAbnAl07MWe6Emwy5YGMPvfk1xBX2EDgSPi6ipffGKYw9pGg9i_Vr3fOFnVEHw1yDN4jfvfH82KL2gxUR_B7fRiFP2NNuW5Z2ayydym-iB6L-Z-cW_jWr9vlrRt8F1C-NQ94WMQ64P4SDQV1o-pdRSo" alt="Sita Gurung" class="w-9 h-9 rounded-full object-cover border border-light-outline">
+        <span aria-hidden="true" class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-light-surface-hover border border-light-surface-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-[12px] text-light-on-surface">keyboard_arrow_down</span>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <!-- THREE-COLUMN COMPACT CARD SHELL (VISIBLE BACKDROP & BALANCED GAPS) -->
+  <div class="pt-14 min-h-[1024px] max-w-[1680px] mx-auto px-lg py-lg flex items-start gap-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- NARROW PERSISTENT FROSTED-GLASS LEFT NAVIGATION SIDEBAR -->
+    <aside aria-label="Left navigation" class="hidden lg:flex flex-col justify-between w-[248px] xl:w-[264px] shrink-0 sticky top-[68px] h-[calc(1024px-80px)] overflow-y-auto subtle-scrollbar frosted-sidebar rounded p-sm" data-stitch-vh="h-[calc(1024px-80px)]===h-[calc(100vh-80px)]">
+      <div>
+        <!-- User Profile Summary -->
+        <a href="#profile" class="flex items-center gap-sm px-sm py-sm rounded hover:bg-light-surface-container/60 transition-colors duration-state-change mb-xs">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDUL3HgEZOcy40lfNDI2ijAyVDVu-uXYROO_NcJTFxbKeV-MY0f6QghP8Yt3-f-FOXfE0Zurx0LPS4Z70HXf1HR8R78QwfFJDAbnAl07MWe6Emwy5YGMPvfk1xBX2EDgSPi6ipffGKYw9pGg9i_Vr3fOFnVEHw1yDN4jfvfH82KL2gxUR_B7fRiFP2NNuW5Z2ayydym-iB6L-Z-cW_jWr9vlrRt8F1C-NQ94WMQ64P4SDQV1o-pdRSo" alt="Sita Gurung" class="w-9 h-9 rounded-full object-cover border border-light-outline shrink-0">
+          <div class="min-w-0">
+            <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Sita Gurung</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Dhulikhel, Kavre</p>
+          </div>
+        </a>
+
+        <hr class="border-light-outline/80 my-xs mx-xs">
+
+        <!-- Primary Navigation -->
+        <ul class="flex flex-col gap-0.5">
+          <li>
+            <a href="#home" class="flex items-center gap-sm px-sm py-xs rounded bg-light-surface-container border border-light-outline shadow-sm transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;">home</span>
+              <span data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface">Home</span>
+            </a>
+          </li>
+          <li>
+            <a href="#explore" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">explore</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Explore</span>
+            </a>
+          </li>
+          <li>
+            <a href="#following" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" data-original-icon="person_add_check">circle</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Following</span>
+            </a>
+          </li>
+          <li>
+            <a href="#communities" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">groups</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Communities</span>
+            </a>
+          </li>
+          <li>
+            <a href="#notifications" class="flex items-center justify-between px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <div class="flex items-center gap-sm">
+                <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">notifications</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Notifications</span>
+              </div>
+              <span data-design-text-token="label-xs" class="px-xs py-0.5 rounded-full bg-alert text-on-alert font-label text-label-xs">5</span>
+            </a>
+          </li>
+          <li>
+            <a href="#saved" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">bookmark</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Saved Posts</span>
+            </a>
+          </li>
+          <li>
+            <a href="#events" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">event</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Events</span>
+            </a>
+          </li>
+          <li>
+            <a href="#marketplace" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">storefront</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Marketplace</span>
+            </a>
+          </li>
+        </ul>
+
+        <hr class="border-light-outline/80 my-sm mx-xs">
+
+        <!-- Community Shortcuts -->
+        <div class="px-sm mb-xs flex items-center justify-between">
+          <h2 data-design-text-token="label-xs" class="font-label text-label-xs uppercase tracking-wider text-light-on-surface-variant">Communities</h2>
+        </div>
+
+        <ul class="flex flex-col gap-0.5">
+          <li>
+            <a href="#dhulikhel" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCxOEJRYz7Ggkpgj2sRQgSgzwlCPX3n1Rmq4tUq3ryvXhO2pZnjgjrHgtYMUxolzAWu1K9mDLxNu8NgWvZvFyVrVKcxgshQeorMI2a0E43Jt6Q7HRGTfp8Le3Ebmy32A5MSqlQW33M5kQkI2KMOaHR_qe-kRPXtc_yabpz4HH6onHTvfoiYJO4XLenhrayEmFLZrUUg3iMXdFNY4EcPvUnmpnOK9pEEcEeRhKGWVfQ9UDnRuLSNddbbS_Wh62Pv" alt="Dhulikhel Community" class="w-6 h-6 rounded object-cover border border-light-outline shrink-0">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Dhulikhel Community</span>
+            </a>
+          </li>
+          <li>
+            <a href="#kathmandu" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCOTM8b8g00KIIQrtfsPnEIY6SNFjU9zQp5tc_NhX0MmPGWQmotXmuvgGDf4sDsY_rmhCYAxVLsqksLKYs5tXNiSIvhPIJo2gr-Ifkkb0VvoTwaVSxjhqANitL-tRHTWzDH9voe6lAgWqjcbI78oeEddHyf8mZTuJLUeY1YRw-_pUkNwfwJJysoiT_JGZovXwnhV586lZrRChu6P25e6vWJXaMvCjeGE-mMLuAuUHlaVoqeSQ7lnRmv3qyz09c" alt="Kathmandu Valley Updates" class="w-6 h-6 rounded object-cover border border-light-outline shrink-0">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Kathmandu Valley Updates</span>
+            </a>
+          </li>
+          <li>
+            <a href="#ku-students" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBKRmH_ivoOz3Dn-6597V251MaaWHeq6XuMqzNrarLkM8CZNpax7MoioBsNf9PHQJRwok7PkVtB-jpBteB197b3AoKeO5uL9bH6FFWFNJQYnTQpHS4rgtCjbLwr2LoCN0OLLnFUsV-lsFDkgz3BDGkD-KRCDkULY7vSiZhtmGcTS-y2zH0HafiVZOnoek44iGNtgALew0kh8oRD7SSOuBh6AvZ1Mkai1wQmWe_VdV16F0i0TdPApPMfiw" alt="KU Students Community" class="w-6 h-6 rounded object-cover border border-light-outline shrink-0">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">KU Students Community</span>
+            </a>
+          </li>
+        </ul>
+
+        <hr class="border-light-outline/80 my-sm mx-xs">
+
+        <!-- AI Feature -->
+        <a href="#gemini-insights" class="flex items-center gap-sm px-sm py-xs rounded bg-light-primary-container text-light-on-primary-container hover:bg-light-outline transition-colors duration-state-change">
+          <span class="w-6 h-6 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2C12.4 7.3 16.7 11.6 22 12C16.7 12.4 12.4 16.7 12 22C11.6 16.7 7.3 12.4 2 12C7.3 11.6 11.6 7.3 12 2Z"></path>
+            </svg>
+          </span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Gemini Insights</span>
+        </a>
+
+        <hr class="border-light-outline/80 my-sm mx-xs">
+
+        <!-- Local Pulse -->
+        <div class="px-sm mb-xs flex items-center justify-between">
+          <h2 data-design-text-token="label-xs" class="font-label text-label-xs uppercase tracking-wider text-light-on-surface-variant">Local Pulse</h2>
+          <span class="w-2 h-2 rounded-full bg-online shrink-0" aria-hidden="true"></span>
+        </div>
+
+        <ul class="flex flex-col gap-0.5">
+          <li>
+            <a href="#dhulikhel" class="flex items-start gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px] text-light-primary mt-0.5 shrink-0" aria-hidden="true">traffic</span>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface leading-snug text-balance">Araniko Hwy single-lane clearing by 4 PM</p>
+                <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant">Dhulikhel · 12m ago</p>
+              </div>
+            </a>
+          </li>
+          <li>
+            <a href="#kavre-water" class="flex items-start gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px] text-light-primary mt-0.5 shrink-0" aria-hidden="true">water_drop</span>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface leading-snug text-balance">Ward 4 water supply scheduled 6–9 AM</p>
+                <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant">Kavre Ward 4 · 45m ago</p>
+              </div>
+            </a>
+          </li>
+          <li>
+            <a href="#ku-students" class="flex items-start gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px] text-light-primary mt-0.5 shrink-0" aria-hidden="true">forum</span>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface leading-snug text-balance">KU winter shuttle timetable poll open</p>
+                <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant">KU Students · 1h ago</p>
+              </div>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <footer class="px-sm pt-sm pb-xs">
+        <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant leading-relaxed">
+          Privacy · Terms · Guidelines · © 2026
+        </p>
+      </footer>
+    </aside>
+
+    <!-- CENTRAL NEWS FEED (COMPACT INDEPENDENT CARDS WITH VISIBLE GAPS) -->
+    <main class="flex-1 min-w-0 flex flex-col gap-md">
+
+      <!-- FEED HEADER CARD -->
+      <div class="bg-light-surface-container border border-light-outline rounded shadow-sm px-lg py-sm flex items-center justify-between gap-md">
+        <div class="flex items-center gap-md">
+          <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Feed</h1>
+          <div class="inline-flex items-center bg-light-surface-hover p-0.5 rounded border border-light-outline" role="tablist" aria-label="Feed filter">
+            <button type="button" role="tab" aria-selected="true" class="px-md py-xs rounded bg-light-surface-container text-light-primary shadow-sm font-label text-label-md transition-colors duration-state-change">
+              <span data-design-text-token="label-md">For You</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" class="px-md py-xs rounded text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+              <span data-design-text-token="label-md">Following</span>
+            </button>
+          </div>
+        </div>
+        <button type="button" aria-label="Search feed" class="w-8 h-8 rounded-full hover:bg-light-surface-hover text-light-on-surface-variant flex items-center justify-center transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+        </button>
+      </div>
+
+      <!-- INDEPENDENT POST COMPOSER CARD -->
+      <section aria-label="Create post" class="bg-light-surface-container border border-light-outline rounded shadow-sm px-lg py-md flex flex-col gap-sm">
+        <div class="flex items-center gap-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDUL3HgEZOcy40lfNDI2ijAyVDVu-uXYROO_NcJTFxbKeV-MY0f6QghP8Yt3-f-FOXfE0Zurx0LPS4Z70HXf1HR8R78QwfFJDAbnAl07MWe6Emwy5YGMPvfk1xBX2EDgSPi6ipffGKYw9pGg9i_Vr3fOFnVEHw1yDN4jfvfH82KL2gxUR_B7fRiFP2NNuW5Z2ayydym-iB6L-Z-cW_jWr9vlrRt8F1C-NQ94WMQ64P4SDQV1o-pdRSo" alt="Sita Gurung" class="w-9 h-9 rounded-full object-cover border border-light-outline shrink-0">
+          <input type="text" placeholder="What&#39;s happening in your community, Sita?" class="flex-1 h-9 rounded-full bg-light-surface-hover border border-light-outline px-md font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:ring-2 focus:ring-light-primary">
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-sm pt-xs">
+          <div class="flex items-center gap-xs">
+            <button type="button" title="Live / Discussion" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-hover hover:bg-light-outline text-light-on-surface-variant transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px] text-alert" aria-hidden="true">videocam</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Live</span>
+            </button>
+            <button type="button" title="Photo/video" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-hover hover:bg-light-outline text-light-on-surface-variant transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px] text-online" aria-hidden="true">photo_library</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Photo/video</span>
+            </button>
+            <button type="button" title="Feeling/activity" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-hover hover:bg-light-outline text-light-on-surface-variant transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px] text-amber" aria-hidden="true">mood</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Activity</span>
+            </button>
+            <button type="button" title="Location" class="hidden sm:inline-flex items-center gap-xs px-sm py-xs rounded hover:bg-light-surface-hover text-light-on-surface-variant transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">location_on</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Dhulikhel Ward 4</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-sm">
+            <button type="button" title="Prepare a public grievance draft for Nepal&#39;s Hello Sarkar portal" class="inline-flex items-center gap-xs py-sm px-md rounded bg-light-primary-container text-light-on-primary-container border border-light-outline hover:bg-light-outline transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">account_balance</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Submit to Hello Sarkar</span>
+            </button>
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center py-sm px-lg rounded bg-light-primary text-light-on-primary font-body text-body-md-strong hover:opacity-95 transition-colors duration-state-change">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Post</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEED POST 1 (COMPACT MEDIA-LEFT CARD INSPIRED BY REFERENCE) -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container border border-light-outline rounded shadow-md p-lg flex flex-col gap-sm">
+        <header class="flex items-start justify-between gap-sm">
+          <div class="flex items-center gap-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCs-8QIooxpL3Ffx-GYRn5p7ropYWJNsHvlXPGml_ACBG9qOO7WH0vrj8Kky8ntJGLJrtyQl91ofk5uTR9uK3HtZYDeYvLmSfUsyJY7h_35gfdpyNxUtnvee8CVeULA1kMu8CGphGW6jrEJbIUuZ0_Jcl2ftFD0D9v9R9b6dcIiu1wUgOodlTlf2WJ094s34XW3cDSdS2MVaY5XY1I1dsRJPitFIgKDaX36EWHdLqdXpsH9W5dM3nUg" alt="Ramesh Adhikari" class="w-9 h-9 rounded-full object-cover border border-light-outline shrink-0">
+            <div>
+              <div class="flex items-center gap-xs flex-wrap">
+                <h3 data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface leading-tight">Ramesh Adhikari</h3>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">in</span>
+                <a href="#dhulikhel" data-design-text-token="label-md" class="font-label text-label-md text-light-primary hover:underline">Dhulikhel Community</a>
+              </div>
+              <div class="flex items-center gap-xs text-light-on-surface-variant">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">1h · Dhulikhel Ward 4 ·</span>
+                <span class="material-symbols-outlined text-[14px]" aria-label="Public">public</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="relative">
+            <button data-menu-btn type="button" aria-label="Post options" aria-expanded="false" class="w-8 h-8 rounded-full hover:bg-light-surface-hover text-light-on-surface-variant flex items-center justify-center transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_horiz</span>
+            </button>
+            <div data-post-menu class="hidden absolute right-0 top-9 w-56 bg-light-surface-container border border-light-outline rounded shadow-md py-xs z-20">
+              <button type="button" class="w-full flex items-center gap-sm px-md py-sm text-left hover:bg-light-surface-hover text-light-on-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bookmark</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md">Save Post</span>
+              </button>
+              <button type="button" class="w-full flex items-center gap-sm px-md py-sm text-left hover:bg-light-surface-hover text-light-on-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">link</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md">Copy Link</span>
+              </button>
+              <button type="button" class="w-full flex items-center gap-sm px-md py-sm text-left hover:bg-light-surface-hover text-light-on-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">flag</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md">Report Post</span>
+              </button>
+              <hr class="border-light-outline my-xs">
+              <button type="button" class="w-full flex items-center gap-sm px-md py-sm text-left hover:bg-light-surface-hover text-light-primary">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_balance</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Submit to Hello Sarkar</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface text-pretty">
+          Sharing a morning traffic and roadworks update for commuters heading toward Banepa and Kathmandu.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-md items-center bg-light-surface-hover/70 border border-light-outline rounded p-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCAqeA7UA8u0hHq2XrZtSWY4YXgXJxkCoOcvSaVWybWYBhiPJEIcGmvH9GpfO3ho-Led8-lgH1EAQL3IUCdfImb6R2D9FZAJQpNPBkxaMzQcDXogXWeCqme2-LuBRw7EXub0Y5WdDrzU_eVx6gwbzYVDiC1PftO3tEKWWRFEnhquYlBnpi7ZV_qBsgYZnZxRaOT-T2cOTgS5nMtAwJWXLVSPOjXNAfpXAdkz55xvJ82qXLN1i_-o9goTiufW7H4" alt="Road maintenance on hillside highway near Dhulikhel Nepal" class="w-full h-36 object-cover rounded border border-light-outline">
+          <div class="min-w-0 flex flex-col gap-xs">
+            <span data-design-text-token="label-xs" class="font-label text-label-xs text-light-primary uppercase tracking-wide">Civic &amp; Roads · Ward 4</span>
+            <h4 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface text-balance">
+              Araniko Highway asphalt patching &amp; retaining wall repair near Dhulikhel turnoff.
+            </h4>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Single-lane alternating traffic is active until 4:00 PM today. Expect 15-minute delays for buses and private vehicles.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-sm pt-xs border-t border-light-outline">
+          <div class="flex items-center gap-xs">
+            <button data-like-btn data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-hover text-light-on-surface-variant hover:bg-light-outline transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">thumb_up</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">Like · 184</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-hover text-light-on-surface-variant hover:bg-light-outline transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chat_bubble_outline</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">Comment · 32</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-hover text-light-on-surface-variant hover:bg-light-outline transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">share</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">Share · 14</span>
+            </button>
+          </div>
+          <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-primary-container text-light-on-primary-container hover:bg-light-outline transition-colors duration-state-change">
+            <svg class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2C12.4 7.3 16.7 11.6 22 12C16.7 12.4 12.4 16.7 12 22C11.6 16.7 7.3 12.4 2 12C7.3 11.6 11.6 7.3 12 2Z"></path>
+            </svg>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Gemini</span>
+          </button>
+        </div>
+
+        <div class="pt-xs border-t border-light-outline flex items-center gap-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDUL3HgEZOcy40lfNDI2ijAyVDVu-uXYROO_NcJTFxbKeV-MY0f6QghP8Yt3-f-FOXfE0Zurx0LPS4Z70HXf1HR8R78QwfFJDAbnAl07MWe6Emwy5YGMPvfk1xBX2EDgSPi6ipffGKYw9pGg9i_Vr3fOFnVEHw1yDN4jfvfH82KL2gxUR_B7fRiFP2NNuW5Z2ayydym-iB6L-Z-cW_jWr9vlrRt8F1C-NQ94WMQ64P4SDQV1o-pdRSo" alt="Sita Gurung" class="w-8 h-8 rounded-full object-cover border border-light-outline shrink-0">
+          <input type="text" placeholder="Write a comment..." class="flex-1 h-8 rounded-full bg-light-surface-hover border border-light-outline px-md font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:ring-2 focus:ring-light-primary">
+        </div>
+      </article>
+
+      <!-- FEED POST 2 (COMPACT FULL-WIDTH MEDIA CARD) -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container border border-light-outline rounded shadow-md p-lg flex flex-col gap-sm">
+        <header class="flex items-start justify-between gap-sm">
+          <div class="flex items-center gap-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBQRG8QHWPEQ9yV51tsdY_27f37wuVqqxM9Erit6maL_rEsjSO6KT5j6CW3SDpenlJdf4YQPFdQ7cxSBXu-_bOWu-D9eH-i8Q8wjnXlO4uJ_BjEtzLE0DLnStiLndik4xPDRdUhdxXWWkT4iAvC2C3LkurlTVq5l7l4UpHILsIFIliApSK2GpoCi0VxHcimlK2QdKAepBs9CcA-DMayeCkMwSJGfhCWrqArWwb38rArAv8VZs5Z" alt="Anjali Tamang" class="w-9 h-9 rounded-full object-cover border border-light-outline shrink-0">
+            <div>
+              <div class="flex items-center gap-xs flex-wrap">
+                <h3 data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface leading-tight">Anjali Tamang</h3>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">in</span>
+                <a href="#kathmandu" data-design-text-token="label-md" class="font-label text-label-md text-light-primary hover:underline">Kathmandu Valley Updates</a>
+              </div>
+              <div class="flex items-center gap-xs text-light-on-surface-variant">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">3h · Patan, Lalitpur ·</span>
+                <span class="material-symbols-outlined text-[14px]" aria-label="Public">public</span>
+              </div>
+            </div>
+          </div>
+          <button type="button" aria-label="Post options" class="w-8 h-8 rounded-full hover:bg-light-surface-hover text-light-on-surface-variant flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_horiz</span>
+          </button>
+        </header>
+
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface text-pretty">
+          Morning electric bus service on the Lagankhel–Ratnapark route ran every 12 minutes today. Much quieter commute across the ring road with fewer delays.
+        </p>
+
+        <div class="w-full rounded overflow-hidden border border-light-outline bg-light-surface-hover">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCOTM8b8g00KIIQrtfsPnEIY6SNFjU9zQp5tc_NhX0MmPGWQmotXmuvgGDf4sDsY_rmhCYAxVLsqksLKYs5tXNiSIvhPIJo2gr-Ifkkb0VvoTwaVSxjhqANitL-tRHTWzDH9voe6lAgWqjcbI78oeEddHyf8mZTuJLUeY1YRw-_pUkNwfwJJysoiT_JGZovXwnhV586lZrRChu6P25e6vWJXaMvCjeGE-mMLuAuUHlaVoqeSQ7lnRmv3qyz09c" alt="Green electric city bus on a tree-lined street in Kathmandu Valley" class="w-full h-56 object-cover">
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-sm pt-xs border-t border-light-outline">
+          <div class="flex items-center gap-xs">
+            <button data-like-btn data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-hover text-light-on-surface-variant hover:bg-light-outline transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">thumb_up</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">Like · 126</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-hover text-light-on-surface-variant hover:bg-light-outline transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chat_bubble_outline</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">Comment · 19</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-hover text-light-on-surface-variant hover:bg-light-outline transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">share</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">Share · 7</span>
+            </button>
+          </div>
+          <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-primary-container text-light-on-primary-container hover:bg-light-outline transition-colors duration-state-change">
+            <svg class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2C12.4 7.3 16.7 11.6 22 12C16.7 12.4 12.4 16.7 12 22C11.6 16.7 7.3 12.4 2 12C7.3 11.6 11.6 7.3 12 2Z"></path>
+            </svg>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Gemini</span>
+          </button>
+        </div>
+
+        <div class="pt-xs border-t border-light-outline flex items-center gap-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDUL3HgEZOcy40lfNDI2ijAyVDVu-uXYROO_NcJTFxbKeV-MY0f6QghP8Yt3-f-FOXfE0Zurx0LPS4Z70HXf1HR8R78QwfFJDAbnAl07MWe6Emwy5YGMPvfk1xBX2EDgSPi6ipffGKYw9pGg9i_Vr3fOFnVEHw1yDN4jfvfH82KL2gxUR_B7fRiFP2NNuW5Z2ayydym-iB6L-Z-cW_jWr9vlrRt8F1C-NQ94WMQ64P4SDQV1o-pdRSo" alt="Sita Gurung" class="w-8 h-8 rounded-full object-cover border border-light-outline shrink-0">
+          <input type="text" placeholder="Write a comment..." class="flex-1 h-8 rounded-full bg-light-surface-hover border border-light-outline px-md font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:ring-2 focus:ring-light-primary">
+        </div>
+      </article>
+
+    </main>
+
+    <!-- RIGHT SIDEBAR: COMPACT VERTICALLY STACKED INDEPENDENT CARDS -->
+    <aside aria-label="Right sidebar" class="hidden md:flex flex-col gap-md w-[312px] xl:w-[336px] shrink-0 sticky top-[68px] h-[calc(1024px-80px)] overflow-y-auto subtle-scrollbar" data-stitch-vh="h-[calc(1024px-80px)]===h-[calc(100vh-80px)]">
+
+      <!-- CARD 1: NEXT EVENTS -->
+      <section aria-label="Next Events" class="bg-light-surface-container border border-light-outline rounded shadow-md p-md">
+        <div class="flex items-center justify-between mb-sm">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Next events</h2>
+          <a href="#events" data-design-text-token="label-md" class="font-label text-label-md text-light-primary hover:underline">Show all &gt;</a>
+        </div>
+        <ul class="flex flex-col gap-xs">
+          <li>
+            <a href="#event-1" class="flex items-start gap-sm p-xs rounded hover:bg-light-surface-hover transition-colors duration-state-change">
+              <div class="w-10 h-10 rounded bg-light-surface-hover border border-light-outline text-light-on-surface flex flex-col items-center justify-center shrink-0">
+                <span data-design-text-token="body-md-strong" class="font-body text-body-md-strong leading-none tabular-nums">12</span>
+                <span data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant uppercase leading-none">Dec</span>
+              </div>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">7:30 AM · Dhulikhel Bazaar</p>
+                <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Dhulikhel Community Meetup</p>
+              </div>
+            </a>
+          </li>
+          <li>
+            <a href="#event-2" class="flex items-start gap-sm p-xs rounded hover:bg-light-surface-hover transition-colors duration-state-change">
+              <div class="w-10 h-10 rounded bg-light-surface-hover border border-light-outline text-light-on-surface flex flex-col items-center justify-center shrink-0">
+                <span data-design-text-token="body-md-strong" class="font-body text-body-md-strong leading-none tabular-nums">14</span>
+                <span data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant uppercase leading-none">Dec</span>
+              </div>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">10:00 AM · Pulchowk, Lalitpur</p>
+                <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Kathmandu Civic Tech Talk</p>
+              </div>
+            </a>
+          </li>
+          <li>
+            <a href="#event-3" class="flex items-start gap-sm p-xs rounded hover:bg-light-surface-hover transition-colors duration-state-change">
+              <div class="w-10 h-10 rounded bg-light-surface-hover border border-light-outline text-light-on-surface flex flex-col items-center justify-center shrink-0">
+                <span data-design-text-token="body-md-strong" class="font-body text-body-md-strong leading-none tabular-nums">16</span>
+                <span data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant uppercase leading-none">Dec</span>
+              </div>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">2:00 PM · 28 Kilo, Dhulikhel</p>
+                <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">KU Student Winter Showcase</p>
+              </div>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <!-- CARD 2: STORE -->
+      <section aria-label="Store" class="bg-light-surface-container border border-light-outline rounded shadow-md p-md">
+        <div class="flex items-center justify-between mb-sm">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Store</h2>
+          <a href="#marketplace" data-design-text-token="label-md" class="font-label text-label-md text-light-primary hover:underline">Show all &gt;</a>
+        </div>
+        <div class="grid grid-cols-2 gap-sm">
+          <a href="#product-1" class="border border-light-outline rounded overflow-hidden bg-light-surface-container hover:bg-light-surface-hover transition-colors duration-state-change flex flex-col">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCwtDhBsbigf10awYIcxPAGIkSbIy4siwhgWxcPhCFVqta3cBA63_Vxs2KDVwcbYm3MM5qYt2xjetHyz0oQAbWVCHCfP15rlrBXVTe-It4mgb5UVlKAJJTvODyxpU7lGUAIxRGg4DkbJ779apAXPBiEMFLv8IuFKuPG2C3cQ9ljkRbOIVb4FwRl9x6np2YsZHnJolhWHLGON6RpOIAx2KXz0PuWd0izUpJMtwJZh0Ib9XMkXrEWMMWFxoQ" alt="Palpali Dhaka Shawl" class="w-full h-24 object-cover">
+            <div class="p-xs">
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">Palpali Dhaka Shawl</p>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-primary tabular-nums">NPR 1,850</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Tansen Looms</p>
+            </div>
+          </a>
+          <a href="#product-2" class="border border-light-outline rounded overflow-hidden bg-light-surface-container hover:bg-light-surface-hover transition-colors duration-state-change flex flex-col">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAngWCzcvAEpdPwWEX2IRnaQA43tb54eUaFO7ED7JOnLOU5ikrpAFsqfNX64LzTF02unH1J45RcmJ9ZyZ01NX0pnFvh6wUHqOTZcPFi1IACWsy67klsyhfnSulb88ufpEsf8xTYD6KRnpV8kcm6V5xt1P6i9y6i7f-j0ewdKYFJgMvnQ_AYESrKUQrk8ua-R7YwQFAdgCGf0ExuM7XCudDuPqa5hmEHormnvmSlWduzAwZL66i282k" alt="Ilam Orthodox Tea" class="w-full h-24 object-cover">
+            <div class="p-xs">
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">Ilam Orthodox Tea</p>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-primary tabular-nums">NPR 650</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Kanyam Growers</p>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- CARD 3: SUGGESTED COMMUNITIES -->
+      <section aria-label="Suggested Communities" class="bg-light-surface-container border border-light-outline rounded shadow-md p-md">
+        <div class="flex items-center justify-between mb-sm">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Suggested communities</h2>
+          <a href="#communities" data-design-text-token="label-md" class="font-label text-label-md text-light-primary hover:underline">See all &gt;</a>
+        </div>
+        <ul class="flex flex-col gap-sm">
+          <li class="flex items-center justify-between gap-sm">
+            <div class="flex items-center gap-sm min-w-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBKRmH_ivoOz3Dn-6597V251MaaWHeq6XuMqzNrarLkM8CZNpax7MoioBsNf9PHQJRwok7PkVtB-jpBteB197b3AoKeO5uL9bH6FFWFNJQYnTQpHS4rgtCjbLwr2LoCN0OLLnFUsV-lsFDkgz3BDGkD-KRCDkULY7vSiZhtmGcTS-y2zH0HafiVZOnoek44iGNtgALew0kh8oRD7SSOuBh6AvZ1Mkai1wQmWe_VdV16F0i0TdPApPMfiw" alt="Kavre Farmers Cooperative" class="w-9 h-9 rounded object-cover border border-light-outline shrink-0">
+              <div class="min-w-0">
+                <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Kavre Organic Growers</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Banepa · 3.8k members</p>
+              </div>
+            </div>
+            <button type="button" class="shrink-0 px-md py-xs rounded bg-light-primary-container text-light-on-primary-container hover:bg-light-outline transition-colors duration-state-change">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Join</span>
+            </button>
+          </li>
+          <li class="flex items-center justify-between gap-sm">
+            <div class="flex items-center gap-sm min-w-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCxOEJRYz7Ggkpgj2sRQgSgzwlCPX3n1Rmq4tUq3ryvXhO2pZnjgjrHgtYMUxolzAWu1K9mDLxNu8NgWvZvFyVrVKcxgshQeorMI2a0E43Jt6Q7HRGTfp8Le3Ebmy32A5MSqlQW33M5kQkI2KMOaHR_qe-kRPXtc_yabpz4HH6onHTvfoiYJO4XLenhrayEmFLZrUUg3iMXdFNY4EcPvUnmpnOK9pEEcEeRhKGWVfQ9UDnRuLSNddbbS_Wh62Pv" alt="Patan Heritage Walkers" class="w-9 h-9 rounded object-cover border border-light-outline shrink-0">
+              <div class="min-w-0">
+                <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Patan Heritage Walkers</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Lalitpur · 2.4k members</p>
+              </div>
+            </div>
+            <button type="button" class="shrink-0 px-md py-xs rounded bg-light-primary-container text-light-on-primary-container hover:bg-light-outline transition-colors duration-state-change">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Join</span>
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      <!-- CARD 4: PEOPLE YOU MAY KNOW -->
+      <section aria-label="People you may know" class="bg-light-surface-container border border-light-outline rounded shadow-md p-md">
+        <div class="flex items-center justify-between mb-sm">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">People you may know</h2>
+          <a href="#people" data-design-text-token="label-md" class="font-label text-label-md text-light-primary hover:underline">See all &gt;</a>
+        </div>
+        <div class="flex items-start gap-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDX3kfPAgZxAfZQEIxtfMtk06TxgcMy7NmiJLq1beRlU83lPf1vizv8Csn8RANiiPBwFd-o_gLpS49WnTtrsNaPRwAgrDN1XetWoRE0LW3-t4v6QIhsQkbTv4lsH8ldjx87VLJK8kFY8jvZNmR_vjq6N1zP9gQr5NDwyV-l1Q125M8nFQAXDdahJ9xd9gbg_mbFX7OsUVhw1JLRaaapCVdXKXK8DQw2j3OA-cm3a86k-p2LOuE" alt="Bikram Thapa" class="w-10 h-10 rounded-full object-cover border border-light-outline shrink-0">
+          <div class="flex-1 min-w-0">
+            <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Bikram Thapa</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant mb-sm">8 mutual · Banepa</p>
+            <div class="grid grid-cols-2 gap-sm">
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center py-sm px-lg rounded bg-light-primary text-light-on-primary font-body text-body-md-strong hover:opacity-95 transition-colors duration-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Follow</span>
+              </button>
+              <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center py-sm px-lg rounded bg-light-surface-hover text-light-on-surface border border-light-outline font-body text-body-md-strong hover:bg-light-outline transition-colors duration-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Dismiss</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </aside>
+  </div>
+
+  <script>
+    document.querySelectorAll('[data-like-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const icon = btn.querySelector('.material-symbols-outlined');
+        const active = btn.classList.toggle('text-light-primary');
+        btn.classList.toggle('text-light-on-surface-variant', !active);
+        if (icon) icon.style.fontVariationSettings = active ? "'FILL' 1" : "'FILL' 0";
+      });
+    });
+
+    document.querySelectorAll('[data-menu-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const menu = btn.parentElement.querySelector('[data-post-menu]');
+        if (!menu) return;
+        const open = menu.classList.toggle('hidden');
+        btn.setAttribute('aria-expanded', String(!open));
+      });
+    });
+  </script>
+
+
+</body></html>

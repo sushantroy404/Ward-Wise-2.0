@@ -1,0 +1,505 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notifications — Nepal Community Network</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'alert': '#C8372D',
+        'on-alert': '#FFFEF9',
+        'online': '#3E9B6B',
+        'on-online': '#181A17',
+        'amber': '#C99A2E',
+        'on-amber': '#181A17',
+        'light-surface': '#FCFAF2',
+        'light-surface-container': '#FFFEF9',
+        'light-surface-hover': '#F5F2E6',
+        'light-outline': '#E6E2D3',
+        'light-on-surface': '#181A17',
+        'light-on-surface-variant': '#545750',
+        'light-primary': '#1E3D33',
+        'light-on-primary': '#FFFEF9',
+        'light-primary-container': '#E8EFEA',
+        'light-on-primary-container': '#1E3D33',
+        'dark-surface': '#131310',
+        'dark-surface-container': '#1B1B17',
+        'dark-surface-hover': '#25251F',
+        'dark-outline': '#2D2D26',
+        'dark-on-surface': '#F2F0E8',
+        'dark-on-surface-variant': '#A19F95',
+        'dark-primary': '#6EE7B7',
+        'dark-on-primary': '#131310',
+        'dark-primary-container': '#1E3D33',
+        'dark-on-primary-container': '#6EE7B7',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'title-lg': ['20px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-md-strong': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', fontWeight: '600' }],
+        'body-sm': ['13px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-xs': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .subtle-scrollbar::-webkit-scrollbar { width: 8px; }
+    .subtle-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .subtle-scrollbar::-webkit-scrollbar-thumb { background: rgba(230, 226, 211, 0.7); border-radius: 9999px; }
+    .atmospheric-canvas {
+      background-color: #D2CBB9;
+      background-image:
+        radial-gradient(ellipse 80% 70% at 12% 15%, rgba(221, 215, 199, 0.92) 0%, rgba(210, 203, 185, 0.45) 48%, rgba(190, 183, 166, 0) 100%),
+        linear-gradient(135deg, #DDD7C7 0%, #D2CBB9 36%, #C8C1B0 68%, #BEB7A6 100%);
+    }
+    .frosted-sidebar {
+      background: rgba(252, 250, 242, 0.72);
+      backdrop-filter: blur(20px) saturate(125%);
+      -webkit-backdrop-filter: blur(20px) saturate(125%);
+      border: 1px solid rgba(255, 254, 249, 0.85);
+      box-shadow: 0 8px 24px rgba(24, 26, 23, 0.08), inset 0 1px 0 rgba(255, 254, 249, 0.75);
+    }
+  </style>
+</head>
+<body class="text-light-on-surface font-body antialiased min-h-[1024px] relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- CONTINUOUS WARM BEIGE TO TAUPE BACKGROUND -->
+  <div class="fixed inset-0 -z-10 pointer-events-none atmospheric-canvas"></div>
+
+  <!-- FIXED 56PX TOP NAVIGATION BAR -->
+  <header class="fixed top-0 left-0 right-0 h-14 bg-light-surface-container/85 backdrop-blur-md border-b border-light-outline z-40 px-md flex items-center justify-between gap-md">
+    <div class="flex items-center gap-sm min-w-0 lg:w-[248px] xl:w-[264px]">
+      <a href="#home" aria-label="Home" class="shrink-0 w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">eco</span>
+      </a>
+      <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="relative flex items-center flex-1">
+        <span class="sr-only font-label text-label-md" data-design-text-token="label-md">Search</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-md pointer-events-none">search</span>
+        <input type="search" placeholder="Search Nepal Community" class="w-full h-9 rounded-full bg-light-surface-hover border border-light-outline pl-10 pr-md font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:ring-2 focus:ring-light-primary">
+      </label>
+    </div>
+
+    <nav aria-label="Primary" class="hidden md:flex items-center justify-center h-full flex-1 max-w-[560px]">
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Home</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">explore</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Explore</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">groups</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Communities</span>
+      </button>
+      <button type="button" aria-current="page" class="nav-tab relative flex items-center justify-center gap-sm flex-1 h-full px-sm text-light-primary border-b-[3px] border-light-primary transition-colors duration-state-change">
+        <span class="relative inline-flex items-center">
+          <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">notifications</span>
+          <span data-design-text-token="label-xs" class="absolute -top-1.5 -right-2 min-w-4 h-4 px-xs rounded-full bg-alert text-on-alert font-label text-label-xs flex items-center justify-center">5</span>
+        </span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Notifications</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Profile</span>
+      </button>
+    </nav>
+
+    <div class="flex items-center justify-end gap-sm lg:w-[248px] xl:w-[264px]">
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Create post" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-hover text-light-on-surface transition-colors duration-state-change hover:bg-light-outline">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+      </button>
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Menu" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-hover text-light-on-surface transition-colors duration-state-change hover:bg-light-outline">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">apps</span>
+      </button>
+      <button type="button" data-component-id="avatar-editable" data-component-type="avatar" data-component-variant="editable" aria-label="Account menu" class="relative inline-flex items-center justify-center w-9 h-9 rounded-full">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDC5SlyXROYuuv3-nZRg-jdjoDI-ws_OOb0Gt9bTHG1fH8Vl2e7C6UE-6qf3WRMGjdwLbK0iD9N7ONfKVtnnoQt83zwgQp_8ppBAmsL0RDHsRNAjGvr27or0i_pMnQqdI_Vqd-s0jmo8QqyLBcWV3zlGQnVVsVMQXAY3wcsiX4s9Bk6u6tJ88bnarMO8Z6ryX2wSiTzcU0LgLp4iHNCCyoeBswsyjjTAhuQ8ELtqhaXQkCnbxBQY2In" alt="Sita Gurung" class="w-9 h-9 rounded-full object-cover border border-light-outline">
+        <span aria-hidden="true" class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-light-surface-hover border border-light-surface-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-[12px] text-light-on-surface">keyboard_arrow_down</span>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <!-- THREE-COLUMN COMPACT CARD SHELL -->
+  <div class="pt-14 min-h-[1024px] max-w-[1680px] mx-auto px-lg py-lg flex items-start gap-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- NARROW PERSISTENT FROSTED-GLASS LEFT NAVIGATION SIDEBAR -->
+    <aside aria-label="Left navigation" class="hidden lg:flex flex-col justify-between w-[248px] xl:w-[264px] shrink-0 sticky top-[68px] h-[calc(1024px-80px)] overflow-y-auto subtle-scrollbar frosted-sidebar rounded p-sm" data-stitch-vh="h-[calc(1024px-80px)]===h-[calc(100vh-80px)]">
+      <div>
+        <a href="#profile" class="flex items-center gap-sm px-sm py-sm rounded hover:bg-light-surface-container/60 transition-colors duration-state-change mb-xs">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDC5SlyXROYuuv3-nZRg-jdjoDI-ws_OOb0Gt9bTHG1fH8Vl2e7C6UE-6qf3WRMGjdwLbK0iD9N7ONfKVtnnoQt83zwgQp_8ppBAmsL0RDHsRNAjGvr27or0i_pMnQqdI_Vqd-s0jmo8QqyLBcWV3zlGQnVVsVMQXAY3wcsiX4s9Bk6u6tJ88bnarMO8Z6ryX2wSiTzcU0LgLp4iHNCCyoeBswsyjjTAhuQ8ELtqhaXQkCnbxBQY2In" alt="Sita Gurung" class="w-9 h-9 rounded-full object-cover border border-light-outline shrink-0">
+          <div class="min-w-0">
+            <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Sita Gurung</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Dhulikhel, Kavre</p>
+          </div>
+        </a>
+
+        <hr class="border-light-outline/80 my-xs mx-xs">
+
+        <ul class="flex flex-col gap-0.5">
+          <li>
+            <a href="#home" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">home</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Home</span>
+            </a>
+          </li>
+          <li>
+            <a href="#explore" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">explore</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Explore</span>
+            </a>
+          </li>
+          <li>
+            <a href="#following" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" data-original-icon="person_add_check">circle</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Following</span>
+            </a>
+          </li>
+          <li>
+            <a href="#communities" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">groups</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Communities</span>
+            </a>
+          </li>
+          <li>
+            <a href="#notifications" aria-current="page" class="flex items-center justify-between px-sm py-xs rounded bg-light-surface-container border border-light-outline shadow-sm transition-colors duration-state-change">
+              <div class="flex items-center gap-sm">
+                <span class="material-symbols-outlined text-[20px] text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;">notifications</span>
+                <span data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface">Notifications</span>
+              </div>
+              <span data-design-text-token="label-xs" class="px-xs py-0.5 rounded-full bg-alert text-on-alert font-label text-label-xs">5</span>
+            </a>
+          </li>
+          <li>
+            <a href="#saved" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">bookmark</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Saved Posts</span>
+            </a>
+          </li>
+          <li>
+            <a href="#events" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">event</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Events</span>
+            </a>
+          </li>
+          <li>
+            <a href="#marketplace" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">storefront</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Marketplace</span>
+            </a>
+          </li>
+        </ul>
+
+        <hr class="border-light-outline/80 my-sm mx-xs">
+
+        <div class="px-sm mb-xs flex items-center justify-between">
+          <h2 data-design-text-token="label-xs" class="font-label text-label-xs uppercase tracking-wider text-light-on-surface-variant">Communities</h2>
+        </div>
+
+        <ul class="flex flex-col gap-0.5">
+          <li>
+            <a href="#dhulikhel" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrB4bsnRlZC2TQPTFACYGKK173_kXlNtqzKmiCZS9_J-zCDOpIG9f6FlN7ujT7dfJRmgixb5PhgO2lurYsfGQcFeyK5tSbzpFEw5k-ISmEKoC-PWAXGT8aP94XpjP8N6S0VkNHul_xbOVqriQT8ab40Ui9-h0ZysbYJRgI-zNqAlCUc4HhHTrQKlVIRXe8fJp1pylS2qZ-xyBlPIqXikGRa28Ps6LdH191Mnfh0na98QerD2TLSc4TSC7dxzrtWA" alt="Dhulikhel Community" class="w-6 h-6 rounded object-cover border border-light-outline shrink-0">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Dhulikhel Community</span>
+            </a>
+          </li>
+          <li>
+            <a href="#kathmandu" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC0z_eP6sSs3DheaT7sym6OM86yx2AfprSNlozo2JVWR_tcDv-Zki7IxWT9ht0ELb-27h3Ej-6fUa7r8sfHlfV1lFcg-an-TxDHRSsPnkSGm_DSUrd9Cql6g2CkutsDZzA0OSdf8MfVefdlUr1X4gGCxjRymZuE351w85CCHZnCkM7-kTsFHiwvD2D69ypMyh-80XQ0G0smEMraTQ-6iWuj42u4A8NcMB9Km-eZ_xMDBv6zaff509SSrkFtL2o" alt="Kathmandu Valley Updates" class="w-6 h-6 rounded object-cover border border-light-outline shrink-0">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Kathmandu Valley Updates</span>
+            </a>
+          </li>
+          <li>
+            <a href="#ku-students" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAGFM6Ttk5-UhDGVxhiM3a31TbNGkJSrkLwHrsQb43bg97aX-naMBLUTZoDg7PRjgl4GzEHrgT5HHblSXNARoZgNfYCatJPvrE8CXNP6jE4x8o71uSDwIatP99O3pH1NJVpFFK-fuW4nBavwgdhP1dneubRlWEFrRtSbJb3d5hAd453Vi27-BkX6BXwIB4VDfoUAAC18ulMubLqUyNWyzACEA3RgQX92P-8ZnFeVmhbrErDt-HN2r-KOQ" alt="KU Students Community" class="w-6 h-6 rounded object-cover border border-light-outline shrink-0">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">KU Students Community</span>
+            </a>
+          </li>
+        </ul>
+
+        <hr class="border-light-outline/80 my-sm mx-xs">
+
+        <a href="#gemini-insights" class="flex items-center gap-sm px-sm py-xs rounded bg-light-primary-container text-light-on-primary-container hover:bg-light-outline transition-colors duration-state-change">
+          <span class="w-6 h-6 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2C12.4 7.3 16.7 11.6 22 12C16.7 12.4 12.4 16.7 12 22C11.6 16.7 7.3 12.4 2 12C7.3 11.6 11.6 7.3 12 2Z"></path>
+            </svg>
+          </span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Gemini Insights</span>
+        </a>
+
+        <hr class="border-light-outline/80 my-sm mx-xs">
+
+        <div class="px-sm mb-xs flex items-center justify-between">
+          <h2 data-design-text-token="label-xs" class="font-label text-label-xs uppercase tracking-wider text-light-on-surface-variant">Local Pulse</h2>
+          <span class="w-2 h-2 rounded-full bg-online shrink-0" aria-hidden="true"></span>
+        </div>
+
+        <ul class="flex flex-col gap-0.5">
+          <li>
+            <a href="#dhulikhel" class="flex items-start gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px] text-light-primary mt-0.5 shrink-0" aria-hidden="true">traffic</span>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface leading-snug text-balance">Araniko Hwy single-lane clearing by 4 PM</p>
+                <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant">Dhulikhel · 12m ago</p>
+              </div>
+            </a>
+          </li>
+          <li>
+            <a href="#kavre-water" class="flex items-start gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px] text-light-primary mt-0.5 shrink-0" aria-hidden="true">water_drop</span>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface leading-snug text-balance">Ward 4 water supply scheduled 6–9 AM</p>
+                <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant">Kavre Ward 4 · 45m ago</p>
+              </div>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <footer class="px-sm pt-sm pb-xs">
+        <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant leading-relaxed">
+          Privacy · Terms · Guidelines · © 2026
+        </p>
+      </footer>
+    </aside>
+
+    <!-- CENTRAL NOTIFICATIONS STREAM -->
+    <main class="flex-1 min-w-0 flex flex-col gap-md">
+
+      <!-- Header & Filters Card -->
+      <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-lg flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-md">
+          <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Notifications</h1>
+          <button type="button" onclick="markAllRead()" class="text-light-primary font-label text-label-md hover:underline">Mark all as read</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-xs">
+          <button type="button" class="px-md py-xs rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-md">All</button>
+          <button type="button" class="px-md py-xs rounded-full bg-light-surface-hover border border-light-outline text-light-on-surface font-label text-label-md hover:bg-light-outline transition-colors duration-state-change">Unread (5)</button>
+          <button type="button" class="px-md py-xs rounded-full bg-light-surface-hover border border-light-outline text-light-on-surface font-label text-label-md hover:bg-light-outline transition-colors duration-state-change">Communities</button>
+          <button type="button" class="px-md py-xs rounded-full bg-light-surface-hover border border-light-outline text-light-on-surface font-label text-label-md hover:bg-light-outline transition-colors duration-state-change">Civic &amp; Events</button>
+        </div>
+      </section>
+
+      <!-- New Notifications Card -->
+      <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-lg flex flex-col gap-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">New</h2>
+        <ul class="flex flex-col gap-xs">
+          <li>
+            <a href="#notif-1" class="notif-item flex items-center justify-between gap-md p-sm rounded bg-light-surface-hover hover:bg-light-outline/60 transition-colors duration-state-change">
+              <div class="flex items-center gap-md min-w-0">
+                <div class="relative shrink-0">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrCRnMwUGhcLp2zQy-4AOJ1P5EGaJ8YI3MMEIftqS9aj3fpzG1cLe5iTSYTHEBC10ar7_wit-uv8MDWHI8rF2dPzPSA-aZKq0IgWAtv5jnUc_JwsWv9vjzKcG1l7HgSHi1UdLOo-S2YVa9v26N7iYTzb2XxWILuaBcpgDcNMkempgrHsTYfvZQOFb3ps35zxURNtAEPPtQcDcq64H9CWq2Wzd8_2aP8QBcm_cKdfahKgM4Wdf8J3_JXq" alt="Ramesh Adhikari" class="w-11 h-11 rounded-full object-cover border border-light-outline">
+                  <span class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-light-primary text-light-on-primary border-2 border-light-surface-container flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[11px]">chat_bubble</span>
+                  </span>
+                </div>
+                <div class="min-w-0">
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                    <strong>Ramesh Adhikari</strong> replied to your comment in <strong>Dhulikhel Community</strong>.
+                  </p>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-primary">14m ago</span>
+                </div>
+              </div>
+              <span class="unread-dot w-2.5 h-2.5 rounded-full bg-light-primary shrink-0"></span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#notif-2" class="notif-item flex items-center justify-between gap-md p-sm rounded bg-light-surface-hover hover:bg-light-outline/60 transition-colors duration-state-change">
+              <div class="flex items-center gap-md min-w-0">
+                <div class="relative shrink-0">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrB4bsnRlZC2TQPTFACYGKK173_kXlNtqzKmiCZS9_J-zCDOpIG9f6FlN7ujT7dfJRmgixb5PhgO2lurYsfGQcFeyK5tSbzpFEw5k-ISmEKoC-PWAXGT8aP94XpjP8N6S0VkNHul_xbOVqriQT8ab40Ui9-h0ZysbYJRgI-zNqAlCUc4HhHTrQKlVIRXe8fJp1pylS2qZ-xyBlPIqXikGRa28Ps6LdH191Mnfh0na98QerD2TLSc4TSC7dxzrtWA" alt="Dhulikhel Community" class="w-11 h-11 rounded-full object-cover border border-light-outline">
+                  <span class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber text-on-amber border-2 border-light-surface-container flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[11px]">campaign</span>
+                  </span>
+                </div>
+                <div class="min-w-0">
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                    New pinned announcement in <strong>Dhulikhel Community</strong>: Kavre Valley Drinking Water schedule.
+                  </p>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-primary">1h ago</span>
+                </div>
+              </div>
+              <span class="unread-dot w-2.5 h-2.5 rounded-full bg-light-primary shrink-0"></span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#notif-3" class="notif-item flex items-center justify-between gap-md p-sm rounded bg-light-surface-hover hover:bg-light-outline/60 transition-colors duration-state-change">
+              <div class="flex items-center gap-md min-w-0">
+                <div class="relative shrink-0">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrCp8ylf1nIJC7if_btStahIiyLiPMLhT1W9ygEXdnerc808kcIMEGGEQvpXSDGqyggzUQtv2TUIEKgy9uDBfIdJ4P7k9RLdRWY1Q3XONeBnM2fzkEzWavrHCTGU0CnOlpP7GrC_pXq32kNTyV0ChLS73WWnakbiq8PE7AYXNbYFc-sx05ChjXUJTsvpCwCPrSUWnUhQaTvjCHUU4UIwO882YDSPSFIcwnblX8Ptor2XFdwfVQjW" alt="Anjali Tamang" class="w-11 h-11 rounded-full object-cover border border-light-outline">
+                  <span class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-alert text-on-alert border-2 border-light-surface-container flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[11px]" style="font-variation-settings: &#39;FILL&#39; 1;">favorite</span>
+                  </span>
+                </div>
+                <div class="min-w-0">
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                    <strong>Anjali Tamang</strong> and 18 others reacted to your post in <strong>Kathmandu Valley Updates</strong>.
+                  </p>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-primary">2h ago</span>
+                </div>
+              </div>
+              <span class="unread-dot w-2.5 h-2.5 rounded-full bg-light-primary shrink-0"></span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#notif-4" class="notif-item flex items-center justify-between gap-md p-sm rounded bg-light-surface-hover hover:bg-light-outline/60 transition-colors duration-state-change">
+              <div class="flex items-center gap-md min-w-0">
+                <div class="relative shrink-0">
+                  <img src="../../images/avatar_nepal_3.jpg" alt="Bikash Shrestha" class="w-11 h-11 rounded-full object-cover border border-light-outline">
+                  <span class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-light-primary text-light-on-primary border-2 border-light-surface-container flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[11px]">person_add</span>
+                  </span>
+                </div>
+                <div class="min-w-0">
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                    <strong>Bikash Shrestha</strong> started following your public posts.
+                  </p>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-primary">4h ago</span>
+                </div>
+              </div>
+              <span class="unread-dot w-2.5 h-2.5 rounded-full bg-light-primary shrink-0"></span>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Earlier Notifications Card -->
+      <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-lg flex flex-col gap-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface-variant">Earlier</h2>
+        <ul class="flex flex-col gap-xs">
+          <li>
+            <a href="#notif-5" class="flex items-center gap-md p-sm rounded hover:bg-light-surface-hover transition-colors duration-state-change">
+              <span class="w-11 h-11 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]">event</span>
+              </span>
+              <div class="min-w-0">
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                  Reminder: <strong>Dhulikhel Heritage Walk</strong> starts tomorrow at 7:30 AM.
+                </p>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Yesterday</span>
+              </div>
+            </a>
+          </li>
+          <li>
+            <a href="#notif-6" class="flex items-center gap-md p-sm rounded hover:bg-light-surface-hover transition-colors duration-state-change">
+              <span class="w-11 h-11 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]">account_balance</span>
+              </span>
+              <div class="min-w-0">
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                  Your <strong>Hello Sarkar</strong> grievance draft for Dhulikhel Ward 4 is saved and ready for review.
+                </p>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">2d ago</span>
+              </div>
+            </a>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <!-- RIGHT SUMMARY & PREFERENCES COLUMN -->
+    <aside aria-label="Notification preferences" class="hidden xl:flex flex-col gap-md w-[300px] shrink-0 sticky top-[68px]">
+      <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-lg flex flex-col gap-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Activity Summary</h2>
+        <div class="flex items-center justify-between py-xs border-b border-light-outline/60">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Unread updates</span>
+          <span data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-primary">5</span>
+        </div>
+        <div class="flex items-center justify-between py-xs border-b border-light-outline/60">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Community announcements</span>
+          <span data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface">2</span>
+        </div>
+        <div class="flex items-center justify-between py-xs">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Upcoming event reminders</span>
+          <span data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface">1</span>
+        </div>
+      </section>
+
+      <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-lg flex flex-col gap-sm">
+        <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant uppercase tracking-wider">Alert Preferences</h2>
+        <label class="flex items-center justify-between gap-sm cursor-pointer">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Pinned announcements</span>
+          <input type="checkbox" checked class="rounded border-light-outline text-light-primary focus:ring-light-primary">
+        </label>
+        <label class="flex items-center justify-between gap-sm cursor-pointer">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Replies &amp; reactions</span>
+          <input type="checkbox" checked class="rounded border-light-outline text-light-primary focus:ring-light-primary">
+        </label>
+        <label class="flex items-center justify-between gap-sm cursor-pointer">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Civic &amp; event reminders</span>
+          <input type="checkbox" checked class="rounded border-light-outline text-light-primary focus:ring-light-primary">
+        </label>
+      </section>
+    </aside>
+
+  </div>
+
+  <script>
+    function markAllRead() {
+      document.querySelectorAll('.unread-dot').forEach(dot => dot.remove());
+      document.querySelectorAll('.notif-item').forEach(item => item.classList.remove('bg-light-surface-hover'));
+    }
+  </script>
+
+
+</body></html>

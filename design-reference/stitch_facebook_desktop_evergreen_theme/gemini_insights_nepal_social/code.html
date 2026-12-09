@@ -1,0 +1,491 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gemini Insights — Nepal Community Network</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'alert': '#C8372D',
+        'on-alert': '#FFFEF9',
+        'online': '#3E9B6B',
+        'on-online': '#181A17',
+        'amber': '#C99A2E',
+        'on-amber': '#181A17',
+        'light-surface': '#FCFAF2',
+        'light-surface-container': '#FFFEF9',
+        'light-surface-hover': '#F5F2E6',
+        'light-outline': '#E6E2D3',
+        'light-on-surface': '#181A17',
+        'light-on-surface-variant': '#545750',
+        'light-primary': '#1E3D33',
+        'light-on-primary': '#FFFEF9',
+        'light-primary-container': '#E8EFEA',
+        'light-on-primary-container': '#1E3D33',
+        'dark-surface': '#131310',
+        'dark-surface-container': '#1B1B17',
+        'dark-surface-hover': '#25251F',
+        'dark-outline': '#2D2D26',
+        'dark-on-surface': '#F2F0E8',
+        'dark-on-surface-variant': '#A19F95',
+        'dark-primary': '#6EE7B7',
+        'dark-on-primary': '#131310',
+        'dark-primary-container': '#1E3D33',
+        'dark-on-primary-container': '#6EE7B7',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'title-lg': ['20px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-md-strong': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', fontWeight: '600' }],
+        'body-sm': ['13px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-xs': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .subtle-scrollbar::-webkit-scrollbar { width: 8px; }
+    .subtle-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .subtle-scrollbar::-webkit-scrollbar-thumb { background: rgba(230, 226, 211, 0.7); border-radius: 9999px; }
+    .atmospheric-canvas {
+      background-color: #D2CBB9;
+      background-image:
+        radial-gradient(ellipse 80% 70% at 12% 15%, rgba(221, 215, 199, 0.92) 0%, rgba(210, 203, 185, 0.45) 48%, rgba(190, 183, 166, 0) 100%),
+        linear-gradient(135deg, #DDD7C7 0%, #D2CBB9 36%, #C8C1B0 68%, #BEB7A6 100%);
+    }
+    .frosted-sidebar {
+      background: rgba(252, 250, 242, 0.72);
+      backdrop-filter: blur(20px) saturate(125%);
+      -webkit-backdrop-filter: blur(20px) saturate(125%);
+      border: 1px solid rgba(255, 254, 249, 0.85);
+      box-shadow: 0 8px 24px rgba(24, 26, 23, 0.08), inset 0 1px 0 rgba(255, 254, 249, 0.75);
+    }
+  </style>
+</head>
+<body class="text-light-on-surface font-body antialiased min-h-[1024px] relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- CONTINUOUS WARM BEIGE TO TAUPE BACKGROUND VISIBLE BETWEEN CARDS & THROUGH FROSTED SIDEBAR -->
+  <div class="fixed inset-0 -z-10 pointer-events-none atmospheric-canvas"></div>
+
+  <!-- FIXED 56PX TOP NAVIGATION BAR -->
+  <header class="fixed top-0 left-0 right-0 h-14 bg-light-surface-container/85 backdrop-blur-md border-b border-light-outline z-40 px-md flex items-center justify-between gap-md">
+    <div class="flex items-center gap-sm min-w-0 lg:w-[248px] xl:w-[264px]">
+      <a href="#home" aria-label="Home" class="shrink-0 w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">eco</span>
+      </a>
+      <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="relative flex items-center flex-1">
+        <span class="sr-only font-label text-label-md" data-design-text-token="label-md">Search</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-md pointer-events-none">search</span>
+        <input type="search" placeholder="Search Nepal Community" class="w-full h-9 rounded-full bg-light-surface-hover border border-light-outline pl-10 pr-md font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:ring-2 focus:ring-light-primary">
+      </label>
+    </div>
+
+    <nav aria-label="Primary" class="hidden md:flex items-center justify-center h-full flex-1 max-w-[560px]">
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Home</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">explore</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Explore</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">groups</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Communities</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-sm flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="relative inline-flex items-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+          <span data-design-text-token="label-xs" class="absolute -top-1.5 -right-2 min-w-4 h-4 px-xs rounded-full bg-alert text-on-alert font-label text-label-xs flex items-center justify-center">5</span>
+        </span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Notifications</span>
+      </button>
+      <button type="button" class="nav-tab relative flex items-center justify-center gap-xs flex-1 h-11 px-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+        <span data-design-text-token="label-md" class="hidden xl:inline font-label text-label-md">Profile</span>
+      </button>
+    </nav>
+
+    <div class="flex items-center justify-end gap-sm lg:w-[248px] xl:w-[264px]">
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Create post" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-hover text-light-on-surface transition-colors duration-state-change hover:bg-light-outline">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+      </button>
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Menu" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-hover text-light-on-surface transition-colors duration-state-change hover:bg-light-outline">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">apps</span>
+      </button>
+      <button type="button" data-component-id="avatar-editable" data-component-type="avatar" data-component-variant="editable" aria-label="Account menu" class="relative inline-flex items-center justify-center w-9 h-9 rounded-full">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDC5SlyXROYuuv3-nZRg-jdjoDI-ws_OOb0Gt9bTHG1fH8Vl2e7C6UE-6qf3WRMGjdwLbK0iD9N7ONfKVtnnoQt83zwgQp_8ppBAmsL0RDHsRNAjGvr27or0i_pMnQqdI_Vqd-s0jmo8QqyLBcWV3zlGQnVVsVMQXAY3wcsiX4s9Bk6u6tJ88bnarMO8Z6ryX2wSiTzcU0LgLp4iHNCCyoeBswsyjjTAhuQ8ELtqhaXQkCnbxBQY2In" alt="Sita Gurung" class="w-9 h-9 rounded-full object-cover border border-light-outline">
+        <span aria-hidden="true" class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-light-surface-hover border border-light-surface-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-[12px] text-light-on-surface">keyboard_arrow_down</span>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <!-- THREE-COLUMN COMPACT CARD SHELL -->
+  <div class="pt-14 min-h-[1024px] max-w-[1680px] mx-auto px-lg py-lg flex items-start gap-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- NARROW PERSISTENT FROSTED-GLASS LEFT NAVIGATION SIDEBAR -->
+    <aside aria-label="Left navigation" class="hidden lg:flex flex-col justify-between w-[248px] xl:w-[264px] shrink-0 sticky top-[68px] h-[calc(1024px-80px)] overflow-y-auto subtle-scrollbar frosted-sidebar rounded p-sm" data-stitch-vh="h-[calc(1024px-80px)]===h-[calc(100vh-80px)]">
+      <div>
+        <a href="#profile" class="flex items-center gap-sm px-sm py-sm rounded hover:bg-light-surface-container/60 transition-colors duration-state-change mb-xs">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDC5SlyXROYuuv3-nZRg-jdjoDI-ws_OOb0Gt9bTHG1fH8Vl2e7C6UE-6qf3WRMGjdwLbK0iD9N7ONfKVtnnoQt83zwgQp_8ppBAmsL0RDHsRNAjGvr27or0i_pMnQqdI_Vqd-s0jmo8QqyLBcWV3zlGQnVVsVMQXAY3wcsiX4s9Bk6u6tJ88bnarMO8Z6ryX2wSiTzcU0LgLp4iHNCCyoeBswsyjjTAhuQ8ELtqhaXQkCnbxBQY2In" alt="Sita Gurung" class="w-9 h-9 rounded-full object-cover border border-light-outline shrink-0">
+          <div class="min-w-0">
+            <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">Sita Gurung</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Dhulikhel, Kavre</p>
+          </div>
+        </a>
+
+        <hr class="border-light-outline/80 my-xs mx-xs">
+
+        <ul class="flex flex-col gap-0.5">
+          <li>
+            <a href="#home" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">home</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Home</span>
+            </a>
+          </li>
+          <li>
+            <a href="#explore" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">explore</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Explore</span>
+            </a>
+          </li>
+          <li>
+            <a href="#following" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" data-original-icon="person_add_check">circle</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Following</span>
+            </a>
+          </li>
+          <li>
+            <a href="#communities" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">groups</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Communities</span>
+            </a>
+          </li>
+          <li>
+            <a href="#notifications" class="flex items-center justify-between px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <div class="flex items-center gap-sm">
+                <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">notifications</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Notifications</span>
+              </div>
+              <span data-design-text-token="label-xs" class="px-xs py-0.5 rounded-full bg-alert text-on-alert font-label text-label-xs">5</span>
+            </a>
+          </li>
+          <li>
+            <a href="#saved" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">bookmark</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Saved Posts</span>
+            </a>
+          </li>
+          <li>
+            <a href="#events" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">event</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Events</span>
+            </a>
+          </li>
+          <li>
+            <a href="#marketplace" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant">storefront</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Marketplace</span>
+            </a>
+          </li>
+        </ul>
+
+        <hr class="border-light-outline/80 my-sm mx-xs">
+
+        <div class="px-sm mb-xs flex items-center justify-between">
+          <h2 data-design-text-token="label-xs" class="font-label text-label-xs uppercase tracking-wider text-light-on-surface-variant">Communities</h2>
+        </div>
+
+        <ul class="flex flex-col gap-0.5">
+          <li>
+            <a href="#dhulikhel" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrB4bsnRlZC2TQPTFACYGKK173_kXlNtqzKmiCZS9_J-zCDOpIG9f6FlN7ujT7dfJRmgixb5PhgO2lurYsfGQcFeyK5tSbzpFEw5k-ISmEKoC-PWAXGT8aP94XpjP8N6S0VkNHul_xbOVqriQT8ab40Ui9-h0ZysbYJRgI-zNqAlCUc4HhHTrQKlVIRXe8fJp1pylS2qZ-xyBlPIqXikGRa28Ps6LdH191Mnfh0na98QerD2TLSc4TSC7dxzrtWA" alt="Dhulikhel Community" class="w-6 h-6 rounded object-cover border border-light-outline shrink-0">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Dhulikhel Community</span>
+            </a>
+          </li>
+          <li>
+            <a href="#kathmandu" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC0z_eP6sSs3DheaT7sym6OM86yx2AfprSNlozo2JVWR_tcDv-Zki7IxWT9ht0ELb-27h3Ej-6fUa7r8sfHlfV1lFcg-an-TxDHRSsPnkSGm_DSUrd9Cql6g2CkutsDZzA0OSdf8MfVefdlUr1X4gGCxjRymZuE351w85CCHZnCkM7-kTsFHiwvD2D69ypMyh-80XQ0G0smEMraTQ-6iWuj42u4A8NcMB9Km-eZ_xMDBv6zaff509SSrkFtL2o" alt="Kathmandu Valley Updates" class="w-6 h-6 rounded object-cover border border-light-outline shrink-0">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Kathmandu Valley Updates</span>
+            </a>
+          </li>
+          <li>
+            <a href="#ku-students" class="flex items-center gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAGFM6Ttk5-UhDGVxhiM3a31TbNGkJSrkLwHrsQb43bg97aX-naMBLUTZoDg7PRjgl4GzEHrgT5HHblSXNARoZgNfYCatJPvrE8CXNP6jE4x8o71uSDwIatP99O3pH1NJVpFFK-fuW4nBavwgdhP1dneubRlWEFrRtSbJb3d5hAd453Vi27-BkX6BXwIB4VDfoUAAC18ulMubLqUyNWyzACEA3RgQX92P-8ZnFeVmhbrErDt-HN2r-KOQ" alt="KU Students Community" class="w-6 h-6 rounded object-cover border border-light-outline shrink-0">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">KU Students Community</span>
+            </a>
+          </li>
+        </ul>
+
+        <hr class="border-light-outline/80 my-sm mx-xs">
+
+        <!-- Active AI Feature -->
+        <a href="#gemini-insights" aria-current="page" class="flex items-center gap-sm px-sm py-xs rounded bg-light-surface-container border border-light-outline shadow-sm transition-colors duration-state-change">
+          <span class="w-6 h-6 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2C12.4 7.3 16.7 11.6 22 12C16.7 12.4 12.4 16.7 12 22C11.6 16.7 7.3 12.4 2 12C7.3 11.6 11.6 7.3 12 2Z"></path>
+            </svg>
+          </span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Gemini Insights</span>
+        </a>
+
+        <hr class="border-light-outline/80 my-sm mx-xs">
+
+        <!-- Local Pulse -->
+        <div class="px-sm mb-xs flex items-center justify-between">
+          <h2 data-design-text-token="label-xs" class="font-label text-label-xs uppercase tracking-wider text-light-on-surface-variant">Local Pulse</h2>
+          <span class="w-2 h-2 rounded-full bg-online shrink-0" aria-hidden="true"></span>
+        </div>
+
+        <ul class="flex flex-col gap-0.5">
+          <li>
+            <a href="#dhulikhel" class="flex items-start gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px] text-light-primary mt-0.5 shrink-0" aria-hidden="true">traffic</span>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface leading-snug text-balance">Araniko Hwy single-lane clearing by 4 PM</p>
+                <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant">Dhulikhel · 12m ago</p>
+              </div>
+            </a>
+          </li>
+          <li>
+            <a href="#kavre-water" class="flex items-start gap-sm px-sm py-xs rounded hover:bg-light-surface-container/60 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px] text-light-primary mt-0.5 shrink-0" aria-hidden="true">water_drop</span>
+              <div class="min-w-0">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface leading-snug text-balance">Ward 4 water supply scheduled 6–9 AM</p>
+                <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant">Kavre Ward 4 · 45m ago</p>
+              </div>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <footer class="px-sm pt-sm pb-xs">
+        <p data-design-text-token="label-xs" class="font-label text-label-xs text-light-on-surface-variant leading-relaxed">
+          Privacy · Terms · Guidelines · © 2026
+        </p>
+      </footer>
+    </aside>
+
+    <!-- CENTRAL + RIGHT CONTEXTUAL GEMINI WORKSPACE -->
+    <div class="flex-1 min-w-0 grid grid-cols-1 xl:grid-cols-12 gap-md items-start">
+
+      <!-- Selected Post Column (7 cols) -->
+      <main class="xl:col-span-7 flex flex-col gap-md">
+        <!-- Context Header Card -->
+        <div class="bg-light-surface-container border border-light-outline rounded shadow-sm px-lg py-sm flex items-center justify-between gap-md">
+          <div class="flex items-center gap-sm min-w-0">
+            <a href="#back" aria-label="Back to feed" class="w-8 h-8 rounded-full bg-light-surface-hover hover:bg-light-outline text-light-on-surface flex items-center justify-center shrink-0 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+            </a>
+            <div class="min-w-0">
+              <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface truncate">Gemini Insights</h1>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Contextual analysis for selected community post</p>
+            </div>
+          </div>
+          <span data-design-text-token="label-xs" class="shrink-0 px-sm py-xs rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-xs">Post &amp; Photo Analyzed</span>
+        </div>
+
+        <!-- Source Community Post Card -->
+        <article class="bg-light-surface-container border border-light-outline rounded shadow-sm overflow-hidden">
+          <header class="px-lg pt-md pb-sm flex items-start justify-between gap-sm">
+            <div class="flex items-center gap-sm min-w-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCRnMwUGhcLp2zQy-4AOJ1P5EGaJ8YI3MMEIftqS9aj3fpzG1cLe5iTSYTHEBC10ar7_wit-uv8MDWHI8rF2dPzPSA-aZKq0IgWAtv5jnUc_JwsWv9vjzKcG1l7HgSHi1UdLOo-S2YVa9v26N7iYTzb2XxWILuaBcpgDcNMkempgrHsTYfvZQOFb3ps35zxURNtAEPPtQcDcq64H9CWq2Wzd8_2aP8QBcm_cKdfahKgM4Wdf8J3_JXq" alt="Ramesh Adhikari" class="w-10 h-10 rounded-full object-cover border border-light-outline shrink-0">
+              <div class="min-w-0">
+                <p data-design-text-token="body-md-strong" class="font-body text-body-md-strong text-light-on-surface truncate">
+                  Ramesh Adhikari <span class="text-light-on-surface-variant font-body text-body-sm">in</span> <span class="text-light-primary font-label text-label-md">Dhulikhel Community</span>
+                </p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">1h · Dhulikhel Ward 4 · Public</p>
+              </div>
+            </div>
+            <button type="button" aria-label="More options" class="w-8 h-8 rounded-full hover:bg-light-surface-hover text-light-on-surface-variant flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]">more_horiz</span>
+            </button>
+          </header>
+
+          <div class="px-lg pb-md">
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+              Fresh asphalt patching and retaining wall repair started along the Araniko Highway stretch near Dhulikhel Hospital turnoff this morning. Expect 15-minute single-lane delays until 4:00 PM.
+            </p>
+          </div>
+
+          <div class="w-full border-y border-light-outline">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAr-oRV2FjmM418yNIBXeINh1AsTdkWoZnJTuSWAXrKR2sfQPFRR1xW9BPovwcXuO82VmjYozG3poJvynoLzD5ybBZdc9scu2MYey8itPxtJtdEt2JR-vnRPrAPEiLnkdv4alMh3V0kejIixLAZbrtt3BXQABHR8uEFRYu1rDIQXiSry-3DrjVSJK4Z_d68fJyDJdTV0D6Lk4qrQ_6JLKkJA_rrSkNtBLRUkD-qHE9MydkBuhn80Rj6mD-X7bhy" alt="Araniko Highway maintenance near Dhulikhel" class="w-full max-h-[340px] object-cover">
+          </div>
+
+          <div class="px-lg py-sm flex items-center justify-between text-light-on-surface-variant">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">184 reactions</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">32 comments · 14 shares</span>
+          </div>
+
+          <div class="mx-lg border-t border-light-outline py-xs grid grid-cols-4 gap-xs">
+            <button type="button" class="flex items-center justify-center gap-xs py-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover font-label text-label-md transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]">thumb_up</span><span>Like</span>
+            </button>
+            <button type="button" class="flex items-center justify-center gap-xs py-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover font-label text-label-md transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]">chat_bubble_outline</span><span>Comment</span>
+            </button>
+            <button type="button" class="flex items-center justify-center gap-xs py-sm rounded text-light-on-surface-variant hover:bg-light-surface-hover font-label text-label-md transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]">share</span><span>Share</span>
+            </button>
+            <button type="button" class="flex items-center justify-center gap-xs py-sm rounded bg-light-primary-container text-light-on-primary-container font-label text-label-md">
+              <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12.4 7.3 16.7 11.6 22 12C16.7 12.4 12.4 16.7 12 22C11.6 16.7 7.3 12.4 2 12C7.3 11.6 11.6 7.3 12 2Z"></path></svg>
+              <span>Gemini</span>
+            </button>
+          </div>
+        </article>
+      </main>
+
+      <!-- Contextual Gemini Insights Column (5 cols, stacked independent cards) -->
+      <aside aria-label="Gemini Insights Panel" class="xl:col-span-5 flex flex-col gap-md">
+
+        <!-- Summary & Key Points Card -->
+        <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-lg flex flex-col gap-md">
+          <div class="flex items-center justify-between pb-sm border-b border-light-outline">
+            <div class="flex items-center gap-sm">
+              <span class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12.4 7.3 16.7 11.6 22 12C16.7 12.4 12.4 16.7 12 22C11.6 16.7 7.3 12.4 2 12C7.3 11.6 11.6 7.3 12 2Z"></path></svg>
+              </span>
+              <div>
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Summary &amp; Key Points</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Synthesized from post text and photo</p>
+              </div>
+            </div>
+          </div>
+
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+            Active daytime road patching and retaining wall reinforcement are underway on the Araniko Highway near Dhulikhel Hospital, with single-lane delays (~15 min) expected until 4:00 PM.
+          </p>
+
+          <ul class="flex flex-col gap-xs list-disc pl-lg text-light-on-surface">
+            <li data-design-text-token="body-sm" class="font-body text-body-sm"><strong>Location:</strong> Araniko Highway near Dhulikhel Hospital turnoff (Ward 4).</li>
+            <li data-design-text-token="body-sm" class="font-body text-body-sm"><strong>Traffic flow:</strong> Alternating single-lane traffic through 4:00 PM.</li>
+            <li data-design-text-token="body-sm" class="font-body text-body-sm"><strong>Visual evidence:</strong> Stone retaining wall work and active road crew cones visible.</li>
+          </ul>
+        </section>
+
+        <!-- Background Context & Verification Card -->
+        <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-lg flex flex-col gap-sm">
+          <div class="p-md rounded bg-light-surface-hover border border-light-outline">
+            <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface mb-xs">Background Context</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              Araniko Highway is the primary corridor linking Kathmandu Valley to Kavrepalanchok and Sindhupalchok. Emergency vehicles to Dhulikhel Hospital use this turnoff.
+            </p>
+          </div>
+
+          <div class="pt-xs">
+            <h2 data-design-text-token="label-md" class="flex items-center gap-xs font-label text-label-md text-light-on-surface mb-xs">
+              <span class="material-symbols-outlined text-[16px] text-amber" aria-hidden="true">fact_check</span>
+              <span>Claims Worth Verifying</span>
+            </h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              The 4:00 PM completion time and 15-minute delay estimate are based on the poster&#39;s observation and are not yet confirmed by an official Department of Roads notice.
+            </p>
+          </div>
+        </section>
+
+        <!-- Follow-up Questions & Input Card -->
+        <section class="bg-light-surface-container border border-light-outline rounded shadow-sm p-lg flex flex-col gap-md">
+          <div>
+            <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface mb-xs">Ask Follow-up Questions</h2>
+            <div class="flex flex-wrap gap-xs">
+              <button type="button" onclick="askPreset(&#39;Are there alternate routes to Banepa?&#39;)" class="px-md py-xs rounded-full bg-light-surface-hover border border-light-outline text-light-on-surface font-body text-body-sm hover:bg-light-outline transition-colors duration-state-change">Are there alternate routes to Banepa?</button>
+              <button type="button" onclick="askPreset(&#39;Which authority manages this highway stretch?&#39;)" class="px-md py-xs rounded-full bg-light-surface-hover border border-light-outline text-light-on-surface font-body text-body-sm hover:bg-light-outline transition-colors duration-state-change">Which authority manages this highway stretch?</button>
+            </div>
+          </div>
+
+          <div id="gemini-thread" class="hidden flex-col gap-xs p-md rounded bg-light-surface-hover border border-light-outline"></div>
+
+          <form onsubmit="handleAsk(event)" class="pt-sm border-t border-light-outline flex items-center gap-sm">
+            <input id="gemini-input" type="text" placeholder="Ask Gemini about this post..." class="flex-1 h-10 rounded-full bg-light-surface-hover border border-light-outline px-md font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:ring-2 focus:ring-light-primary">
+            <button type="submit" aria-label="Ask Gemini" class="w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0 hover:opacity-95 transition-opacity duration-state-change">
+              <span class="material-symbols-outlined text-[18px]">send</span>
+            </button>
+          </form>
+        </section>
+
+      </aside>
+
+    </div>
+  </div>
+
+  <script>
+    const answers = {
+      'Are there alternate routes to Banepa?': 'Commuters heading toward Banepa can use the Panauti–Banepa inner road or Dhulikhel–Sanga bypass depending on vehicle size.',
+      'Which authority manages this highway stretch?': 'The Araniko Highway trunk corridor is managed by the Department of Roads (Division Road Office, Bhaktapur/Kavre), with local coordination from Dhulikhel Municipality.'
+    };
+    function showAnswer(q, a) {
+      const thread = document.getElementById('gemini-thread');
+      thread.classList.remove('hidden');
+      thread.classList.add('flex');
+      thread.innerHTML = `<p class="font-body text-body-sm text-light-on-surface"><strong>You:</strong> ${q}</p><p class="font-body text-body-sm text-light-on-surface-variant"><strong>Gemini:</strong> ${a}</p>`;
+    }
+    function askPreset(q) {
+      showAnswer(q, answers[q] || 'Based on the post context, local commuters are advised to allow extra travel time.');
+    }
+    function handleAsk(e) {
+      e.preventDefault();
+      const input = document.getElementById('gemini-input');
+      const q = input.value.trim();
+      if (!q) return;
+      showAnswer(q, answers[q] || 'This post specifically covers the Araniko Highway stretch near Dhulikhel Hospital turnoff (Ward 4) with single-lane clearing expected by 4:00 PM.');
+      input.value = '';
+    }
+  </script>
+
+
+</body></html>
