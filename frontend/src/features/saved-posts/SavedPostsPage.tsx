@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, IconButton, PostCard } from '@/components/common';
 import type { UserSummary } from '@/types/common';
@@ -34,6 +34,17 @@ export function SavedPostsPage({ currentUser }: SavedPostsPageProps) {
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [viewingItem, setViewingItem] = useState<SavedPostItem | null>(null);
+
+  useEffect(() => {
+    if (!viewingItem) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setViewingItem(null);
+      }
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [viewingItem]);
 
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
