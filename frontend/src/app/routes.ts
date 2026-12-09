@@ -1,0 +1,15 @@
+export const ROUTES = {
+  home: '/',
+  explore: '/explore',
+  following: '/following',
+  communities: '/communities',
+  communityDetail: '/communities/:slug',
+  notifications: '/notifications',
+  profile: '/profile',
+  userProfile: '/profile/:id',
+  savedPosts: '/saved',
+  events: '/events',
+  geminiInsights: '/gemini-insights',
+  helloSarkar: '/hello-sarkar',
+  admin: '/admin',
+} as const;
