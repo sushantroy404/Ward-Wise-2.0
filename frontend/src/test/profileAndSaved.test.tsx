@@ -138,10 +138,10 @@ describe('Saved Posts Feature (Phase 3)', () => {
     expect(screen.queryByText('Saved in Civic & Roads')).not.toBeInTheDocument();
     expect(screen.getByText('Saved in Local Transit')).toBeInTheDocument();
 
-    // Open original post dialog
+    // Open original post dialog and close with Escape key
     fireEvent.click(screen.getByRole('button', { name: 'View original' }));
     expect(screen.getByRole('dialog', { name: 'Original post details' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close original post view' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     // Unsave item

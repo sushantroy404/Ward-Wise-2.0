@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Card } from '@/components/common';
 import { AppLayout } from '@/components/layout';
@@ -7,6 +8,12 @@ import {
   HomeFeedProvider,
   useHomeFeed,
 } from '@/features/home-feed';
+import {
+  ConnectedNotificationsRightSidebar,
+  NotificationsPage,
+  NotificationsProvider,
+  useNotifications,
+} from '@/features/notifications';
 import {
   ConnectedProfileRightSidebar,
   ProfilePage,
@@ -77,12 +84,30 @@ export function AppRoutes() {
   const location = useLocation();
   const navigate = useNavigate();
   const { searchQuery, setSearchQuery } = useHomeFeed();
+  const { unreadCount } = useNotifications();
+
+  const topNavItems = useMemo(
+    () =>
+      TOP_NAV_ITEMS.map((item) =>
+        item.id === 'notifications' ? { ...item, badgeCount: unreadCount } : item,
+      ),
+    [unreadCount],
+  );
+
+  const sidebarNavItems = useMemo(
+    () =>
+      SIDEBAR_NAV_ITEMS.map((item) =>
+        item.id === 'notifications' ? { ...item, badgeCount: unreadCount } : item,
+      ),
+    [unreadCount],
+  );
 
   const isFeedRoute =
     location.pathname === ROUTES.home || location.pathname === ROUTES.following;
   const isProfileRoute =
     location.pathname === ROUTES.profile || location.pathname.startsWith(`${ROUTES.profile}/`);
   const isSavedRoute = location.pathname === ROUTES.savedPosts;
+  const isNotificationsRoute = location.pathname === ROUTES.notifications;
 
   const activeRightSidebar = isFeedRoute ? (
     <ConnectedHomeFeedRightSidebar />
@@ -90,14 +115,16 @@ export function AppRoutes() {
     <ConnectedProfileRightSidebar />
   ) : isSavedRoute ? (
     <ConnectedSavedPostsRightSidebar />
+  ) : isNotificationsRoute ? (
+    <ConnectedNotificationsRightSidebar />
   ) : (
     <PlaceholderRightSidebar />
   );
 
   return (
     <AppLayout
-      topNavItems={TOP_NAV_ITEMS}
-      sidebarNavItems={SIDEBAR_NAV_ITEMS}
+      topNavItems={topNavItems}
+      sidebarNavItems={sidebarNavItems}
       currentUser={MOCK_CURRENT_USER}
       communities={MOCK_COMMUNITIES}
       highlightLink={{
@@ -149,14 +176,15 @@ export function AppRoutes() {
           }
         />
         <Route
-          path={ROUTES.notifications}
+          path={ROUTES.communityDetail}
           element={
             <RoutePlaceholder
-              title="Notifications"
-              ownerNote="Scheduled for a later phase."
+              title="Community Detail"
+              ownerNote="Reserved route for Community detail feature implementation."
             />
           }
         />
+        <Route path={ROUTES.notifications} element={<NotificationsPage />} />
         <Route
           path={ROUTES.profile}
           element={<ProfilePage currentUser={MOCK_CURRENT_USER} />}
@@ -197,6 +225,15 @@ export function AppRoutes() {
           }
         />
         <Route
+          path={ROUTES.admin}
+          element={
+            <RoutePlaceholder
+              title="Admin"
+              ownerNote="Reserved route for Admin feature implementation."
+            />
+          }
+        />
+        <Route
           path="*"
           element={
             <RoutePlaceholder
@@ -217,7 +254,9 @@ export function App() {
         <HomeFeedProvider>
           <ProfileProvider>
             <SavedPostsProvider>
-              <AppRoutes />
+              <NotificationsProvider>
+                <AppRoutes />
+              </NotificationsProvider>
             </SavedPostsProvider>
           </ProfileProvider>
         </HomeFeedProvider>
