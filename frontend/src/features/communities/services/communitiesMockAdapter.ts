@@ -840,6 +840,17 @@ function getExtrasForCommunity(community: Community): CommunityDetailExtras {
   };
 }
 
+const SLUG_ALIASES: Record<string, string> = {
+  dhulikhel: 'dhulikhel-community',
+  'kathmandu-valley': 'kathmandu-valley-updates',
+  'nepal-civic': 'nepal-road-infrastructure',
+};
+
+function findCommunityBySlugOrAlias(slug: string): Community | undefined {
+  const canonical = SLUG_ALIASES[slug] ?? slug;
+  return communitiesStore.find((item) => item.slug === canonical);
+}
+
 export const communitiesMockAdapter: CommunitiesAdapter = {
   isMock: true,
 
@@ -848,7 +859,7 @@ export const communitiesMockAdapter: CommunitiesAdapter = {
   },
 
   async fetchCommunityBySlug(slug: string): Promise<CommunityDetailPayload | null> {
-    const community = communitiesStore.find((item) => item.slug === slug);
+    const community = findCommunityBySlugOrAlias(slug);
     if (!community) {
       return null;
     }

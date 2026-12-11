@@ -32,16 +32,16 @@ export const NoticeDetailPage: React.FC<NoticeDetailPageProps> = ({
 
   if (!currentNotice) {
     return (
-      <main className="min-h-screen bg-light-surface text-light-on-surface py-10 px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-light-surface text-light-on-surface py-10 px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl mx-auto">
           <NoticeNotFound noticeId={noticeId} onNavigateBack={onNavigateBack} />
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-screen bg-light-surface text-light-on-surface py-6 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-light-surface text-light-on-surface py-6 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Navigation & Header */}
         <NoticeDetailHeader
@@ -88,6 +88,6 @@ export const NoticeDetailPage: React.FC<NoticeDetailPageProps> = ({
           </p>
         </footer>
       </div>
-    </main>
+    </div>
   );
 };

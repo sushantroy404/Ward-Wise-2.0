@@ -1,7 +1,23 @@
 import { useMemo } from 'react';
-import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Card } from '@/components/common';
 import { AppLayout } from '@/components/layout';
+import {
+  CommunitiesPage,
+  CommunitiesProvider,
+  CommunityDetailPage,
+  ConnectedCommunityDetailRightSidebar,
+} from '@/features/communities';
+import {
+  ConnectedEventsRightSidebar,
+  EventsPage,
+  EventsProvider,
+} from '@/features/events';
+import {
+  ConnectedExploreRightSidebar,
+  ExplorePage,
+  ExploreProvider,
+} from '@/features/explore';
 import {
   ConnectedHomeFeedRightSidebar,
   HomeFeedPage,
@@ -25,6 +41,9 @@ import {
   SavedPostsProvider,
 } from '@/features/saved-posts';
 import type { CommunityShortcut, LocalPulseItem, UserSummary } from '@/types/common';
+import { GeminiInsightsPage } from '@/features/gemini-insights';
+import { HelloSarkarPage } from '@/features/hello-sarkar';
+import { GovernmentNoticesPage, NoticeDetailPage } from '@/features/government-notices';
 import { SIDEBAR_NAV_ITEMS, TOP_NAV_ITEMS } from './navigation';
 import { RoutePlaceholder } from './RoutePlaceholder';
 import { ROUTES } from './routes';
@@ -38,9 +57,21 @@ const MOCK_CURRENT_USER: UserSummary = {
 };
 
 const MOCK_COMMUNITIES: CommunityShortcut[] = [
-  { id: 'dhulikhel', name: 'Dhulikhel Community', to: ROUTES.communities },
-  { id: 'kathmandu', name: 'Kathmandu Valley Updates', to: ROUTES.communities },
-  { id: 'ku-students', name: 'KU Students Community', to: ROUTES.communities },
+  {
+    id: 'dhulikhel',
+    name: 'Dhulikhel Community',
+    to: `${ROUTES.communities}/dhulikhel-community`,
+  },
+  {
+    id: 'kathmandu',
+    name: 'Kathmandu Valley Updates',
+    to: `${ROUTES.communities}/kathmandu-valley-updates`,
+  },
+  {
+    id: 'ku-students',
+    name: 'KU Students Community',
+    to: `${ROUTES.communities}/ku-students-community`,
+  },
 ];
 
 const MOCK_LOCAL_PULSE: LocalPulseItem[] = [
@@ -80,6 +111,30 @@ function PlaceholderRightSidebar() {
   );
 }
 
+function ConnectedNoticeDetailPage() {
+  const { id } = useParams<{ id?: string }>();
+  const navigate = useNavigate();
+  return (
+    <NoticeDetailPage
+      noticeId={id}
+      onNavigateBack={() => navigate(-1)}
+      onNavigateToNotice={(noticeId) => navigate(`${ROUTES.governmentNotices}/${noticeId}`)}
+    />
+  );
+}
+
+function ConnectedGeminiInsightsPage() {
+  const { postId } = useParams<{ postId?: string }>();
+  const navigate = useNavigate();
+  return <GeminiInsightsPage postId={postId} onNavigateBack={() => navigate(-1)} />;
+}
+
+function ConnectedHelloSarkarPage() {
+  const { postId } = useParams<{ postId?: string }>();
+  const navigate = useNavigate();
+  return <HelloSarkarPage postId={postId} onNavigateBack={() => navigate(-1)} />;
+}
+
 export function AppRoutes() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -104,19 +159,34 @@ export function AppRoutes() {
 
   const isFeedRoute =
     location.pathname === ROUTES.home || location.pathname === ROUTES.following;
+  const isExploreRoute = location.pathname === ROUTES.explore;
+  const isCommunityDetailRoute = location.pathname.startsWith(`${ROUTES.communities}/`);
+  const isEventsRoute = location.pathname === ROUTES.events;
   const isProfileRoute =
     location.pathname === ROUTES.profile || location.pathname.startsWith(`${ROUTES.profile}/`);
   const isSavedRoute = location.pathname === ROUTES.savedPosts;
   const isNotificationsRoute = location.pathname === ROUTES.notifications;
+  const isPerson3FullWidthRoute =
+    location.pathname.startsWith(ROUTES.geminiInsights) ||
+    location.pathname.startsWith(ROUTES.helloSarkar) ||
+    location.pathname.startsWith(ROUTES.governmentNotices);
 
   const activeRightSidebar = isFeedRoute ? (
     <ConnectedHomeFeedRightSidebar />
+  ) : isExploreRoute ? (
+    <ConnectedExploreRightSidebar />
+  ) : isCommunityDetailRoute ? (
+    <ConnectedCommunityDetailRightSidebar />
+  ) : isEventsRoute ? (
+    <ConnectedEventsRightSidebar />
   ) : isProfileRoute ? (
     <ConnectedProfileRightSidebar />
   ) : isSavedRoute ? (
     <ConnectedSavedPostsRightSidebar />
   ) : isNotificationsRoute ? (
     <ConnectedNotificationsRightSidebar />
+  ) : isPerson3FullWidthRoute ? (
+    undefined
   ) : (
     <PlaceholderRightSidebar />
   );
@@ -159,30 +229,12 @@ export function AppRoutes() {
         />
         <Route
           path={ROUTES.explore}
-          element={
-            <RoutePlaceholder
-              title="Explore"
-              ownerNote="Reserved route for Explore feature implementation."
-            />
-          }
+          element={<ExplorePage currentUser={MOCK_CURRENT_USER} />}
         />
-        <Route
-          path={ROUTES.communities}
-          element={
-            <RoutePlaceholder
-              title="Communities"
-              ownerNote="Reserved route for Communities feature implementation."
-            />
-          }
-        />
+        <Route path={ROUTES.communities} element={<CommunitiesPage />} />
         <Route
           path={ROUTES.communityDetail}
-          element={
-            <RoutePlaceholder
-              title="Community Detail"
-              ownerNote="Reserved route for Community detail feature implementation."
-            />
-          }
+          element={<CommunityDetailPage currentUser={MOCK_CURRENT_USER} />}
         />
         <Route path={ROUTES.notifications} element={<NotificationsPage />} />
         <Route
@@ -199,30 +251,28 @@ export function AppRoutes() {
         />
         <Route
           path={ROUTES.events}
+          element={<EventsPage currentUser={MOCK_CURRENT_USER} />}
+        />
+        <Route
+          path={`${ROUTES.geminiInsights}/:postId?`}
+          element={<ConnectedGeminiInsightsPage />}
+        />
+        <Route
+          path={`${ROUTES.helloSarkar}/:postId?`}
+          element={<ConnectedHelloSarkarPage />}
+        />
+        <Route
+          path={ROUTES.governmentNotices}
           element={
-            <RoutePlaceholder
-              title="Events"
-              ownerNote="Reserved route for Events feature implementation."
+            <GovernmentNoticesPage
+              onSelectNotice={(id) => navigate(`${ROUTES.governmentNotices}/${id}`)}
+              onNavigateBack={() => navigate(-1)}
             />
           }
         />
         <Route
-          path={ROUTES.geminiInsights}
-          element={
-            <RoutePlaceholder
-              title="Gemini Insights"
-              ownerNote="Reserved route for Gemini Insights feature implementation."
-            />
-          }
-        />
-        <Route
-          path={ROUTES.helloSarkar}
-          element={
-            <RoutePlaceholder
-              title="Hello Sarkar"
-              ownerNote="Reserved route for Hello Sarkar feature implementation."
-            />
-          }
+          path={ROUTES.noticeDetail}
+          element={<ConnectedNoticeDetailPage />}
         />
         <Route
           path={ROUTES.admin}
@@ -252,13 +302,19 @@ export function App() {
     <ThemeProvider>
       <BrowserRouter>
         <HomeFeedProvider>
-          <ProfileProvider>
-            <SavedPostsProvider>
-              <NotificationsProvider>
-                <AppRoutes />
-              </NotificationsProvider>
-            </SavedPostsProvider>
-          </ProfileProvider>
+          <CommunitiesProvider>
+            <ExploreProvider>
+              <EventsProvider>
+                <ProfileProvider>
+                  <SavedPostsProvider>
+                    <NotificationsProvider>
+                      <AppRoutes />
+                    </NotificationsProvider>
+                  </SavedPostsProvider>
+                </ProfileProvider>
+              </EventsProvider>
+            </ExploreProvider>
+          </CommunitiesProvider>
         </HomeFeedProvider>
       </BrowserRouter>
     </ThemeProvider>
@@ -266,3 +322,6 @@ export function App() {
 }
 
 export default App;
+
+
+

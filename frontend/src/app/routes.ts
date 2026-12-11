@@ -11,5 +11,7 @@ export const ROUTES = {
   events: '/events',
   geminiInsights: '/gemini-insights',
   helloSarkar: '/hello-sarkar',
+  governmentNotices: '/notices',
+  noticeDetail: '/notices/:id',
   admin: '/admin',
 } as const;

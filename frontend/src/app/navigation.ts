@@ -14,6 +14,7 @@ export const SIDEBAR_NAV_ITEMS: NavItem[] = [
   { id: 'explore', label: 'Explore', to: ROUTES.explore, icon: 'explore' },
   { id: 'following', label: 'Following', to: ROUTES.following, icon: 'person_add_check' },
   { id: 'communities', label: 'Communities', to: ROUTES.communities, icon: 'groups' },
+  { id: 'government-notices', label: 'Public Notices', to: ROUTES.governmentNotices, icon: 'campaign' },
   { id: 'notifications', label: 'Notifications', to: ROUTES.notifications, icon: 'notifications' },
   { id: 'saved', label: 'Saved Posts', to: ROUTES.savedPosts, icon: 'bookmark' },
   { id: 'events', label: 'Events', to: ROUTES.events, icon: 'event' },
