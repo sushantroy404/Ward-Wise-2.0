@@ -16,6 +16,7 @@ from backend.app.api.v1.endpoints import (
 )
 from backend.app.modules.notices import api as notices
 from backend.app.modules.ai import api as ai
+from backend.app.modules.grievances import api as grievances
 
 api_router = APIRouter()
 
@@ -48,6 +49,7 @@ def register_routers(router: APIRouter = api_router) -> APIRouter:
     # Person 3 (Government Notices & AI Integration Hooks):
     router.include_router(notices.router, prefix="/notices", tags=["Government Notices"])
     router.include_router(ai.router, prefix="/ai", tags=["Gemini AI"])
+    router.include_router(grievances.router, prefix="/hello-sarkar", tags=["Hello Sarkar"])
     # router.include_router(ai.router, prefix="/ai", tags=["Gemini AI"])
     # router.include_router(grievances.router, prefix="/hello-sarkar", tags=["Hello Sarkar"])
 

@@ -31,6 +31,7 @@ from backend.app.modules.notices.models import (
     PublicationRecord,
     ReviewDecision,
 )
+from backend.app.modules.grievances.models import Grievance, GrievanceEvent
 from backend.app.modules.communities.models import (
     Community,
     CommunityCategory,
