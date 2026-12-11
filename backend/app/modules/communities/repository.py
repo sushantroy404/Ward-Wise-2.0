@@ -13,6 +13,10 @@ from backend.app.modules.communities.models import (
     CommunityMembershipStatus,
     CommunityRule,
     CommunityVisibility,
+    CommunityReport,
+    CommunityReportStatus,
+    CommunityModerationLog,
+    CommunityModerationActionType,
 )
 
 
@@ -195,3 +199,59 @@ class CommunityRepository:
         """Delete a community rule."""
         await self.db.delete(rule)
         await self.db.flush()
+
+    # --- Moderation and Reports methods ---
+
+    async def create_report(self, report: CommunityReport) -> CommunityReport:
+        """Add new community report."""
+        self.db.add(report)
+        await self.db.flush()
+        return report
+
+    async def get_report(self, report_id: str, community_id: str) -> Optional[CommunityReport]:
+        """Fetch report by id."""
+        stmt = select(CommunityReport).where(
+            CommunityReport.id == report_id,
+            CommunityReport.community_id == community_id,
+        )
+        result = await self.db.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def list_reports(
+        self,
+        community_id: str,
+        status: Optional[CommunityReportStatus] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Sequence[CommunityReport]:
+        """List reports in a community moderation queue."""
+        stmt = select(CommunityReport).where(CommunityReport.community_id == community_id)
+        if status:
+            stmt = stmt.where(CommunityReport.status == status)
+        stmt = stmt.order_by(CommunityReport.created_at.desc()).limit(limit).offset(offset)
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
+
+    async def create_moderation_log(self, log: CommunityModerationLog) -> CommunityModerationLog:
+        """Record moderation action log."""
+        self.db.add(log)
+        await self.db.flush()
+        return log
+
+    async def list_moderation_logs(
+        self,
+        community_id: str,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Sequence[CommunityModerationLog]:
+        """List moderation logs for a community."""
+        stmt = (
+            select(CommunityModerationLog)
+            .where(CommunityModerationLog.community_id == community_id)
+            .order_by(CommunityModerationLog.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
+

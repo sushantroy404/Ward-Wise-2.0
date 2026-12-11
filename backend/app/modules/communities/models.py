@@ -47,6 +47,22 @@ class CommunityMembershipStatus(str, Enum):
     LEFT = "left"
 
 
+class CommunityReportStatus(str, Enum):
+    """Status for community report/moderation queue."""
+    PENDING = "pending"
+    RESOLVED = "resolved"
+    DISMISSED = "dismissed"
+
+
+class CommunityModerationActionType(str, Enum):
+    """Actions performed in community moderation."""
+    REMOVE_POST = "remove_post"
+    BAN_USER = "ban_user"
+    UNBAN_USER = "unban_user"
+    WARN_USER = "warn_user"
+    DISMISS_REPORT = "dismiss_report"
+
+
 class CommunityCategory(str, Enum):
     """Categories aligned with frontend interfaces."""
     CIVIC = "civic"
@@ -89,6 +105,12 @@ class Community(BaseModel):
     )
     rules: Mapped[List["CommunityRule"]] = relationship(
         "CommunityRule", back_populates="community", cascade="all, delete-orphan", order_by="CommunityRule.order_index"
+    )
+    reports: Mapped[List["CommunityReport"]] = relationship(
+        "CommunityReport", back_populates="community", cascade="all, delete-orphan"
+    )
+    moderation_logs: Mapped[List["CommunityModerationLog"]] = relationship(
+        "CommunityModerationLog", back_populates="community", cascade="all, delete-orphan"
     )
 
 
@@ -139,3 +161,55 @@ class CommunityRule(BaseModel):
 
     # Relationships
     community: Mapped["Community"] = relationship("Community", back_populates="rules")
+
+
+class CommunityReport(BaseModel):
+    """Reports submitted by members for community moderation."""
+    __tablename__ = "community_reports"
+
+    community_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("communities.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    reporter_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    target_type: Mapped[str] = mapped_column(String(50), default="post", nullable=False)  # post, member, comment
+    target_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(String(100), nullable=False)
+    details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[CommunityReportStatus] = mapped_column(
+        SAEnum(CommunityReportStatus, name="community_report_status", native_enum=False),
+        default=CommunityReportStatus.PENDING,
+        nullable=False,
+        index=True,
+    )
+    resolved_by_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolution_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Relationships
+    community: Mapped["Community"] = relationship("Community", back_populates="reports")
+
+
+class CommunityModerationLog(BaseModel):
+    """Audit log of moderation actions taken in a community."""
+    __tablename__ = "community_moderation_logs"
+
+    community_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("communities.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    actor_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    action: Mapped[CommunityModerationActionType] = mapped_column(
+        SAEnum(CommunityModerationActionType, name="community_moderation_action_type", native_enum=False),
+        nullable=False,
+        index=True,
+    )
+    target_type: Mapped[str] = mapped_column(String(50), nullable=False)  # post, member, comment
+    target_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Relationships
+    community: Mapped["Community"] = relationship("Community", back_populates="moderation_logs")

@@ -99,3 +99,56 @@ class BanUserRequest(BaseModel):
 
 class TransferOwnershipRequest(BaseModel):
     target_user_id: str
+
+
+class CommunityReportCreate(BaseModel):
+    target_type: str = Field(default="post", description="'post' | 'member' | 'comment'")
+    target_id: str
+    reason: str = Field(min_length=3, max_length=100)
+    details: Optional[str] = Field(default=None, max_length=1000)
+
+
+class CommunityReportResponse(BaseModel):
+    id: str
+    community_id: str
+    reporter_id: str
+    target_type: str
+    target_id: str
+    reason: str
+    details: Optional[str] = None
+    status: str
+    resolved_by_id: Optional[str] = None
+    resolved_at: Optional[datetime] = None
+    resolution_notes: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CommunityModerationActionRequest(BaseModel):
+    resolution_notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class RemoveCommunityPostRequest(BaseModel):
+    reason: Optional[str] = Field(default="Violation of community guidelines", max_length=255)
+
+
+class CommunityModerationLogResponse(BaseModel):
+    id: str
+    community_id: str
+    actor_id: str
+    action: str
+    target_type: str
+    target_id: str
+    reason: Optional[str] = None
+    details: Optional[str] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CommunityVisibilityUpdateRequest(BaseModel):
+    visibility: CommunityVisibility
+
+    target_user_id: str
