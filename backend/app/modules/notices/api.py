@@ -282,3 +282,181 @@ async def get_notice_audit_trail(
         }
         for a in trail
     ]
+
+
+# =============================================================================
+# Phase 7: Notice Discovery, Document Access, Extraction, Reprocess & Archive
+# =============================================================================
+
+
+@router.get("")
+async def list_notices(
+    status: Optional[str] = None,
+    ward_number: Optional[int] = None,
+    authority: Optional[str] = None,
+    limit: int = 20,
+    offset: int = 0,
+    db: AsyncSession = Depends(get_db),
+):
+    """List government notices with optional status, ward, and authority filters."""
+    from sqlalchemy import select
+    from backend.app.modules.notices.models import GovernmentNotice
+
+    stmt = select(GovernmentNotice).where(GovernmentNotice.is_deleted == False)
+    if status:
+        stmt = stmt.where(GovernmentNotice.status == status)
+    if ward_number is not None:
+        stmt = stmt.where(GovernmentNotice.ward_number == ward_number)
+    if authority:
+        stmt = stmt.where(GovernmentNotice.issuer.ilike(f"%{authority}%"))
+
+    stmt = stmt.order_by(GovernmentNotice.created_at.desc()).limit(limit).offset(offset)
+    res = await db.execute(stmt)
+    return [
+        {
+            "id": n.id,
+            "title_nepali": n.title_nepali,
+            "title_english": n.title_english,
+            "status": n.status,
+            "ward_number": n.ward_number,
+            "issuer": n.issuer,
+            "created_at": n.created_at,
+        }
+        for n in res.scalars().all()
+    ]
+
+
+@router.get("/{notice_id}")
+async def get_notice(
+    notice_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get a single government notice by ID."""
+    from sqlalchemy import select
+    from backend.app.core.exceptions import NotFoundException
+    from backend.app.modules.notices.models import GovernmentNotice
+
+    res = await db.execute(
+        select(GovernmentNotice).where(GovernmentNotice.id == notice_id, GovernmentNotice.is_deleted == False)
+    )
+    notice = res.scalar_one_or_none()
+    if not notice:
+        raise NotFoundException("Notice not found")
+    return notice
+
+
+@router.get("/{notice_id}/document")
+async def get_notice_document(
+    notice_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return authorized signed URL for the immutable original notice document."""
+    from sqlalchemy import select
+    from backend.app.core.exceptions import ForbiddenException, NotFoundException
+    from backend.app.modules.notices.jobs import notice_document_auth_check
+    from backend.app.modules.notices.models import GovernmentNotice, NoticeDocument
+    from backend.app.services.storage_service import StorageService
+
+    if not await notice_document_auth_check(current_user):
+        raise ForbiddenException("Not authorized to access notice source documents")
+
+    res = await db.execute(select(GovernmentNotice).where(GovernmentNotice.id == notice_id))
+    notice = res.scalar_one_or_none()
+    if not notice or not notice.original_document_id:
+        raise NotFoundException("Notice document not found")
+
+    doc_res = await db.execute(select(NoticeDocument).where(NoticeDocument.id == notice.original_document_id))
+    doc = doc_res.scalar_one_or_none()
+    if not doc:
+        raise NotFoundException("Notice document record not found")
+
+    storage = StorageService(db=db)
+    return {
+        "document_id": doc.id,
+        "sha256": doc.checksum_sha256,
+        "mime_type": doc.mime_type,
+        "signed_url": storage.signed_url(doc.storage_path, expiry_seconds=300),
+    }
+
+
+@router.get("/{notice_id}/extraction")
+async def get_notice_extraction(
+    notice_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get latest extraction result (text per page, fields, confidence, warnings)."""
+    from sqlalchemy import select
+    from backend.app.core.exceptions import NotFoundException
+    from backend.app.modules.notices.models import ExtractionResult, GovernmentNotice
+
+    res = await db.execute(select(GovernmentNotice).where(GovernmentNotice.id == notice_id))
+    notice = res.scalar_one_or_none()
+    if not notice or not notice.original_document_id:
+        raise NotFoundException("Notice not found")
+
+    ext_res = await db.execute(
+        select(ExtractionResult)
+        .where(ExtractionResult.document_id == notice.original_document_id)
+        .order_by(ExtractionResult.created_at.desc())
+        .limit(1)
+    )
+    ext = ext_res.scalar_one_or_none()
+    if not ext:
+        raise NotFoundException("No extraction result available yet")
+    return ext
+
+
+@router.post("/{notice_id}/reprocess")
+async def reprocess_notice_document(
+    notice_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Re-enqueue OCR extraction for a new version without mutating the original document."""
+    from sqlalchemy import select
+    from backend.app.core.exceptions import ForbiddenException, NotFoundException
+    from backend.app.modules.notices.jobs import notice_document_auth_check
+    from backend.app.modules.notices.models import GovernmentNotice
+    from backend.app.services.job_queue import JobQueue
+
+    if not await notice_document_auth_check(current_user):
+        raise ForbiddenException("Not authorized to reprocess notice documents")
+
+    res = await db.execute(select(GovernmentNotice).where(GovernmentNotice.id == notice_id))
+    notice = res.scalar_one_or_none()
+    if not notice or not notice.original_document_id:
+        raise NotFoundException("Notice or source document not found")
+
+    q = JobQueue(db)
+    job_id = await q.enqueue(
+        "notice.process_document",
+        {"notice_document_id": notice.original_document_id, "version": 2},
+    )
+    return {"status": "queued", "job_id": job_id, "notice_id": notice_id}
+
+
+@router.delete("/{notice_id}")
+async def archive_notice(
+    notice_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Soft-archive a government notice."""
+    from sqlalchemy import select
+    from backend.app.core.exceptions import ForbiddenException, NotFoundException
+    from backend.app.modules.notices.jobs import notice_document_auth_check
+    from backend.app.modules.notices.models import GovernmentNotice
+
+    if not await notice_document_auth_check(current_user):
+        raise ForbiddenException("Not authorized to archive notices")
+
+    res = await db.execute(select(GovernmentNotice).where(GovernmentNotice.id == notice_id))
+    notice = res.scalar_one_or_none()
+    if not notice:
+        raise NotFoundException("Notice not found")
+
+    notice.is_deleted = True
+    await db.flush()
+    return {"status": "archived", "notice_id": notice_id}
