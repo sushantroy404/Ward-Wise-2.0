@@ -98,3 +98,31 @@ async def another_citizen_headers(client: AsyncClient):
     res = await client.post("/api/v1/auth/register", json=payload)
     token = res.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest_asyncio.fixture
+async def admin_headers(client: AsyncClient, db_session: AsyncSession):
+    from backend.app.models.user import User, UserRole
+    from backend.app.core.security import create_access_token, get_password_hash
+
+    # Create admin user directly in DB
+    admin_user = User(
+        email="admin@wardwise.np",
+        username="test_admin",
+        hashed_password=get_password_hash("AdminPass123!"),
+        full_name="Admin Officer",
+        role=UserRole.MUNICIPALITY_ADMIN,
+        ward_number=4,
+        municipality="Dhulikhel",
+        is_active=True,
+    )
+    db_session.add(admin_user)
+    await db_session.commit()
+    await db_session.refresh(admin_user)
+
+    token = create_access_token(
+        subject=admin_user.id,
+        additional_claims={"role": admin_user.role.value, "username": admin_user.username},
+    )
+    return {"Authorization": f"Bearer {token}"}
+
