@@ -89,7 +89,12 @@ class PostServiceProtocol(Protocol):
 class StorageServiceProtocol(Protocol):
     """Protocol for shared media and document file storage."""
 
-    async def save_file(self, file: UploadFile) -> Dict[str, Any]:
+    async def save_file(self, file: UploadFile, subfolder: Optional[str] = None) -> Dict[str, Any]:
+        """Save an uploaded file and return metadata. Supports optional subfolder partitioning."""
+        ...
+
+    async def get_file_bytes(self, filename: str, subfolder: Optional[str] = None) -> bytes:
+        """Read file bytes for OCR or processing pipeline."""
         ...
 
 

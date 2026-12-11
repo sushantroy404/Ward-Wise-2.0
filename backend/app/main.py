@@ -23,6 +23,14 @@ async def lifespan(app: FastAPI):
     setup_logging(log_level=settings.LOG_LEVEL, log_format=settings.LOG_FORMAT)
     Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     logger.info(f"Starting {settings.PROJECT_NAME} [{settings.ENVIRONMENT}]")
+
+    # Register community visibility checker with SourceVisibilityResolver
+    try:
+        from backend.app.modules.communities.permissions import register_community_visibility
+        register_community_visibility()
+        logger.info("Registered community visibility checker")
+    except Exception as e:
+        logger.warning(f"Could not register community visibility: {e}")
     yield
     # Shutdown: Dispose engine connection pool
     logger.info("Shutting down application...")

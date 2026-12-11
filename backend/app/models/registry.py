@@ -19,6 +19,15 @@ from backend.app.models.post import (
 from backend.app.models.comment import Comment
 from backend.app.models.reaction import Reaction
 from backend.app.models.saved_post import SavedPost
+from backend.app.modules.communities.models import (
+    Community,
+    CommunityCategory,
+    CommunityMemberRole,
+    CommunityMembership,
+    CommunityMembershipStatus,
+    CommunityRule,
+    CommunityVisibility,
+)
 
 __all__ = [
     "Base",
@@ -37,4 +46,11 @@ __all__ = [
     "Comment",
     "Reaction",
     "SavedPost",
+    "Community",
+    "CommunityCategory",
+    "CommunityMemberRole",
+    "CommunityMembership",
+    "CommunityMembershipStatus",
+    "CommunityRule",
+    "CommunityVisibility",
 ]
