@@ -16,6 +16,22 @@ from backend.app.modules.ai.schemas import (
     GrievancePrefillSchema,
     FieldExtractionConfidence,
 )
+from backend.app.modules.ai.models import AIUsageRecord
+from backend.app.modules.ai.usage_schemas import (
+    AIUsageRecordBase,
+    AIUsageRecordCreate,
+    AIUsageRecordResponse,
+    AIUsageSummary,
+    AIUserUsageSummary,
+    AILimitsConfig,
+)
+from backend.app.modules.ai.limits_service import (
+    AILimitsService,
+    ai_limits_service,
+    AIQuotaExceededException,
+    AIKillSwitchException,
+)
+from backend.app.modules.ai.tracking_provider import UsageTrackingProvider
 
 __all__ = [
     "AIProvider",
@@ -28,4 +44,16 @@ __all__ = [
     "NoticeExtractionResultSchema",
     "GrievancePrefillSchema",
     "FieldExtractionConfidence",
+    "AIUsageRecord",
+    "AIUsageRecordBase",
+    "AIUsageRecordCreate",
+    "AIUsageRecordResponse",
+    "AIUsageSummary",
+    "AIUserUsageSummary",
+    "AILimitsConfig",
+    "AILimitsService",
+    "ai_limits_service",
+    "AIQuotaExceededException",
+    "AIKillSwitchException",
+    "UsageTrackingProvider",
 ]
