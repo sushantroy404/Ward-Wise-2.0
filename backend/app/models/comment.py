@@ -1,10 +1,10 @@
 from typing import List, Optional
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from backend.app.models.base import BaseModel
+from backend.app.models.base import BaseModel, SoftDeleteMixin
 
 
-class Comment(BaseModel):
+class Comment(BaseModel, SoftDeleteMixin):
     __tablename__ = "comments"
 
     post_id: Mapped[str] = mapped_column(
@@ -24,6 +24,11 @@ class Comment(BaseModel):
         ForeignKey("comments.id", ondelete="CASCADE"),
         nullable=True,
         index=True,
+    )
+    depth: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
     )
 
     content: Mapped[str] = mapped_column(Text, nullable=False)

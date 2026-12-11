@@ -1,4 +1,9 @@
-from pydantic import BaseModel, ConfigDict
+from typing import Optional
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ReactionCreate(BaseModel):
+    reaction_type: str = Field("like", max_length=20)
 
 
 class ReactionToggleResponse(BaseModel):
@@ -6,6 +11,7 @@ class ReactionToggleResponse(BaseModel):
 
     isLiked: bool
     likeCount: int
+    reactionType: str = "like"
 
 
 class SavedPostToggleResponse(BaseModel):

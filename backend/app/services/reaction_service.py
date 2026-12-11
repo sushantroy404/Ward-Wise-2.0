@@ -1,4 +1,4 @@
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -13,42 +13,45 @@ from backend.app.services.post_service import post_service
 
 class ReactionService:
     async def toggle_post_like(
-        self, db: AsyncSession, post_id: str, user: User
+        self, db: AsyncSession, post_id: str, user: User, reaction_type: str = "like"
     ) -> Tuple[bool, int]:
-        post_res = await db.execute(select(Post).where(Post.id == post_id))
+        post_res = await db.execute(select(Post).where(Post.id == post_id, Post.is_deleted == False))
         post = post_res.scalar_one_or_none()
         if not post:
             raise NotFoundException("Post not found")
 
         stmt = select(Reaction).where(
-            Reaction.post_id == post_id, Reaction.user_id == user.id
+            Reaction.post_id == post_id,
+            Reaction.user_id == user.id,
+            Reaction.reaction_type == reaction_type,
         )
         res = await db.execute(stmt)
         existing = res.scalar_one_or_none()
 
         if existing:
             await db.delete(existing)
-            if post.like_count > 0:
+            if reaction_type == "like" and post.like_count > 0:
                 post.like_count -= 1
-            is_liked = False
+            is_active = False
         else:
             new_reaction = Reaction(
                 post_id=post_id,
                 user_id=user.id,
-                reaction_type="like",
+                reaction_type=reaction_type,
             )
             db.add(new_reaction)
-            post.like_count += 1
-            is_liked = True
+            if reaction_type == "like":
+                post.like_count += 1
+            is_active = True
 
         await db.commit()
         await db.refresh(post)
-        return is_liked, post.like_count
+        return is_active, post.like_count
 
     async def toggle_save_post(
         self, db: AsyncSession, post_id: str, user: User
     ) -> bool:
-        post_res = await db.execute(select(Post).where(Post.id == post_id))
+        post_res = await db.execute(select(Post).where(Post.id == post_id, Post.is_deleted == False))
         post = post_res.scalar_one_or_none()
         if not post:
             raise NotFoundException("Post not found")
@@ -76,7 +79,11 @@ class ReactionService:
     async def get_saved_posts(
         self, db: AsyncSession, user: User, page: int = 1, page_size: int = 20
     ) -> Tuple[List[PostResponse], int]:
-        count_stmt = select(func.count(SavedPost.id)).where(SavedPost.user_id == user.id)
+        count_stmt = (
+            select(func.count(SavedPost.id))
+            .join(Post, SavedPost.post_id == Post.id)
+            .where(SavedPost.user_id == user.id, Post.is_deleted == False)
+        )
         count_res = await db.execute(count_stmt)
         total = count_res.scalar_one() or 0
 
@@ -84,20 +91,20 @@ class ReactionService:
             select(Post)
             .join(SavedPost, SavedPost.post_id == Post.id)
             .options(selectinload(Post.author))
-            .where(SavedPost.user_id == user.id)
+            .where(SavedPost.user_id == user.id, Post.is_deleted == False)
             .order_by(SavedPost.created_at.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
-        res = await db.execute(stmt)
-        posts = res.scalars().all()
+        result = await db.execute(stmt)
+        posts = result.scalars().all()
 
-        formatted_posts = []
-        for p in posts:
-            formatted = await post_service.format_post(db, p, current_user=user)
-            formatted_posts.append(formatted)
+        formatted_items = []
+        for post in posts:
+            formatted = await post_service.format_post(db, post, current_user=user)
+            formatted_items.append(formatted)
 
-        return formatted_posts, total
+        return formatted_items, total
 
 
 reaction_service = ReactionService()

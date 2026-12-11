@@ -1,14 +1,27 @@
-from typing import Optional, Tuple
-from sqlalchemy import func, select
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple, Union
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from backend.app.core.exceptions import ForbiddenException, NotFoundException
+from backend.app.core.pagination import decode_feed_cursor, encode_feed_cursor
 from backend.app.core.utils import format_relative_time
-from backend.app.models.post import Post, PostScope, PostVisibility
+from backend.app.models.post import (
+    Post,
+    PostScope,
+    PostSourceType,
+    PostStatus,
+    PostType,
+    PostVisibility,
+)
 from backend.app.models.reaction import Reaction
 from backend.app.models.saved_post import SavedPost
 from backend.app.models.user import User, UserRole
-from backend.app.schemas.common import PaginatedResponse, PaginationParams
+from backend.app.schemas.common import (
+    CursorPaginatedResponse,
+    PaginatedResponse,
+    PaginationParams,
+)
 from backend.app.schemas.post import (
     FeedFilterParams,
     PostAuthorSummary,
@@ -18,23 +31,93 @@ from backend.app.schemas.post import (
     PostResponse,
     PostUpdate,
 )
+from backend.app.services.visibility_resolver import visibility_resolver
 
 
 class PostService:
     async def create_post(
-        self, db: AsyncSession, author: User, post_in: PostCreate
+        self,
+        db: AsyncSession,
+        source_type: Union[str, PostSourceType] = PostSourceType.GLOBAL,
+        source_id: Optional[str] = None,
+        author: Optional[User] = None,
+        payload: Optional[Union[PostCreate, Dict[str, Any]]] = None,
+        *,
+        system: bool = False,
     ) -> Post:
+        """Create a canonical post.
+
+        Signature per docs/contracts/canonical-post-integration.md:
+        create_post(source_type, source_id, author, payload, *, system=False)
+        Also backwards-compatible if called as create_post(db, author, post_in).
+        """
+        # Handle backwards-compatible argument calling
+        if isinstance(source_type, AsyncSession):
+            # Signature was: create_post(db, author, post_in)
+            actual_db = source_type
+            actual_author = source_id  # 2nd positional was author
+            post_in = author  # 3rd positional was post_in
+            actual_source_type = post_in.source_type if hasattr(post_in, "source_type") else PostSourceType.GLOBAL
+            actual_source_id = post_in.source_id if hasattr(post_in, "source_id") else None
+            system = False
+        else:
+            actual_db = db
+            actual_source_type = source_type
+            actual_source_id = source_id
+            actual_author = author
+            post_in = payload
+
+        if isinstance(post_in, dict):
+            post_in = PostCreate(**post_in)
+        elif post_in is None:
+            raise ValueError("Post payload is required")
+
+        # Resolve body from either body or content
+        body_text = post_in.get_body()
+
         media_dict = post_in.media.model_dump() if post_in.media else {}
+        media_attachments = post_in.media_attachments or []
+
+        author_id = None
+        if not system and actual_author:
+            author_id = actual_author.id
+
+        # Normalize source_type
+        if isinstance(actual_source_type, str):
+            actual_source_type = PostSourceType(actual_source_type)
+
+        # Infer community_id if source_type is community
+        community_id = post_in.community_id
+        if actual_source_type == PostSourceType.COMMUNITY and actual_source_id:
+            community_id = actual_source_id
+
+        # Infer location if author present
+        loc_label = post_in.location_label
+        ward_num = post_in.ward_number
+        muni = post_in.municipality
+        if actual_author:
+            if not loc_label and actual_author.ward_number:
+                loc_label = f"{actual_author.municipality} Ward {actual_author.ward_number}"
+            if ward_num is None:
+                ward_num = actual_author.ward_number
+            if muni is None:
+                muni = actual_author.municipality
 
         db_post = Post(
-            author_id=author.id,
-            community_id=post_in.community_id,
-            content=post_in.content,
+            author_id=author_id,
+            type=post_in.type,
+            body=body_text,
+            language=post_in.language,
+            source_type=actual_source_type,
+            source_id=actual_source_id,
+            community_id=community_id,
             visibility=post_in.visibility,
             scope=post_in.scope,
-            location_label=post_in.location_label or (f"{author.municipality} Ward {author.ward_number}" if author.ward_number else None),
-            ward_number=post_in.ward_number or author.ward_number,
-            municipality=post_in.municipality or author.municipality,
+            status=post_in.status,
+            media_attachments=media_attachments,
+            location_label=loc_label,
+            ward_number=ward_num,
+            municipality=muni,
             media_type=media_dict.get("type"),
             media_url=media_dict.get("url"),
             media_alt=media_dict.get("alt"),
@@ -43,17 +126,20 @@ class PostService:
             media_headline=media_dict.get("headline"),
             media_summary=media_dict.get("summary"),
         )
-        db.add(db_post)
-        await db.commit()
-        await db.refresh(db_post)
+        actual_db.add(db_post)
+        await actual_db.commit()
+        await actual_db.refresh(db_post)
         return db_post
 
-    async def get_by_id(self, db: AsyncSession, post_id: str) -> Post:
+    async def get_by_id(self, db: AsyncSession, post_id: str, include_deleted: bool = False) -> Post:
         stmt = (
             select(Post)
             .options(selectinload(Post.author))
             .where(Post.id == post_id)
         )
+        if not include_deleted:
+            stmt = stmt.where(Post.is_deleted == False)
+
         result = await db.execute(stmt)
         post = result.scalar_one_or_none()
         if not post:
@@ -61,40 +147,69 @@ class PostService:
         return post
 
     async def get_post(
-        self, db: AsyncSession, post_id: str, current_user: Optional[User] = None
+        self, db: AsyncSession, post_id: str, viewer: Optional[User] = None
     ) -> PostResponse:
         post = await self.get_by_id(db, post_id)
-        return await self.format_post(db, post, current_user)
+
+        # Check visibility resolver
+        can_see = await visibility_resolver.can_view(
+            db=db,
+            source_type=post.source_type.value if hasattr(post.source_type, "value") else str(post.source_type),
+            source_id=post.source_id,
+            viewer=viewer,
+            post=post,
+        )
+        if not can_see:
+            raise ForbiddenException("You do not have permission to view this post")
+
+        return await self.format_post(db, post, viewer)
 
     async def format_post(
         self, db: AsyncSession, post: Post, current_user: Optional[User] = None
     ) -> PostResponse:
-        # Check if author is loaded
-        if not post.author:
+        author_summary = None
+        if post.author:
+            author_summary = PostAuthorSummary(
+                id=post.author.id,
+                name=post.author.full_name,
+                avatarUrl=post.author.avatar_url,
+                profileTo=f"/profile/{post.author.id}",
+            )
+        elif post.author_id:
             author_res = await db.execute(select(User).where(User.id == post.author_id))
-            author = author_res.scalar_one()
+            author = author_res.scalar_one_or_none()
+            if author:
+                author_summary = PostAuthorSummary(
+                    id=author.id,
+                    name=author.full_name,
+                    avatarUrl=author.avatar_url,
+                    profileTo=f"/profile/{author.id}",
+                )
         else:
-            author = post.author
+            # System or official post
+            author_summary = PostAuthorSummary(
+                id=None,
+                name="WardWise Official / Notice",
+                avatarUrl=None,
+                profileTo=None,
+            )
 
         is_liked = False
         is_saved = False
 
         if current_user:
-            # Check like
             like_stmt = select(func.count(Reaction.id)).where(
                 Reaction.post_id == post.id, Reaction.user_id == current_user.id
             )
             like_res = await db.execute(like_stmt)
             is_liked = (like_res.scalar_one() or 0) > 0
 
-            # Check saved
             saved_stmt = select(func.count(SavedPost.id)).where(
                 SavedPost.post_id == post.id, SavedPost.user_id == current_user.id
             )
             saved_res = await db.execute(saved_stmt)
             is_saved = (saved_res.scalar_one() or 0) > 0
 
-        # Construct media schema if media exists
         media = None
         if post.media_url:
             media = PostMediaSchema(
@@ -108,25 +223,30 @@ class PostService:
             )
 
         community = None
-        if post.community_id:
+        comm_id = post.community_id or (post.source_id if post.source_type == PostSourceType.COMMUNITY else None)
+        if comm_id:
             community = PostCommunityRef(
-                id=post.community_id,
-                name=f"Community {post.community_id[:8]}",
-                to=f"/communities/{post.community_id}",
+                id=comm_id,
+                name=f"Community {comm_id[:8]}",
+                to=f"/communities/{comm_id}",
             )
 
         return PostResponse(
             id=post.id,
-            author=PostAuthorSummary(
-                id=author.id,
-                name=author.full_name,
-                avatarUrl=author.avatar_url,
-                profileTo=f"/profile/{author.id}",
-            ),
+            author=author_summary,
             community=community,
-            content=post.content,
+            content=post.body,
+            body=post.body,
+            type=post.type,
+            language=post.language,
+            sourceType=post.source_type.value if hasattr(post.source_type, "value") else str(post.source_type),
+            sourceId=post.source_id,
             visibility=post.visibility,
             scope=post.scope,
+            status=post.status,
+            isDeleted=post.is_deleted,
+            moderationFlags=post.moderation_flags or {},
+            mediaAttachments=post.media_attachments or [],
             locationLabel=post.location_label,
             wardNumber=post.ward_number,
             municipality=post.municipality,
@@ -139,6 +259,7 @@ class PostService:
             geminiSummary=post.gemini_summary,
             createdAt=post.created_at,
             createdAtLabel=format_relative_time(post.created_at),
+            updatedAt=post.updated_at,
         )
 
     async def update_post(
@@ -151,14 +272,25 @@ class PostService:
         ]:
             raise ForbiddenException("You cannot edit this post")
 
-        if post_in.content is not None:
-            post.content = post_in.content
+        body_update = post_in.body or post_in.content
+        if body_update is not None:
+            post.body = body_update
+        if post_in.type is not None:
+            post.type = post_in.type
+        if post_in.language is not None:
+            post.language = post_in.language
         if post_in.visibility is not None:
             post.visibility = post_in.visibility
         if post_in.scope is not None:
             post.scope = post_in.scope
+        if post_in.status is not None:
+            post.status = post_in.status
         if post_in.location_label is not None:
             post.location_label = post_in.location_label
+        if post_in.ward_number is not None:
+            post.ward_number = post_in.ward_number
+        if post_in.municipality is not None:
+            post.municipality = post_in.municipality
         if post_in.media is not None:
             post.media_type = post_in.media.type
             post.media_url = post_in.media.url
@@ -167,12 +299,15 @@ class PostService:
             post.media_category_label = post_in.media.categoryLabel or post_in.media.category_label
             post.media_headline = post_in.media.headline
             post.media_summary = post_in.media.summary
+        if post_in.media_attachments is not None:
+            post.media_attachments = post_in.media_attachments
 
         await db.commit()
         await db.refresh(post)
         return post
 
     async def delete_post(self, db: AsyncSession, post_id: str, user: User) -> None:
+        """Soft delete post."""
         post = await self.get_by_id(db, post_id)
         if post.author_id != user.id and user.role not in [
             UserRole.SUPER_ADMIN,
@@ -180,58 +315,286 @@ class PostService:
         ]:
             raise ForbiddenException("You cannot delete this post")
 
-        await db.delete(post)
+        post.is_deleted = True
+        post.deleted_at = datetime.now(timezone.utc)
+        post.status = PostStatus.REMOVED
         await db.commit()
 
+    async def restore_post(self, db: AsyncSession, post_id: str, user: User) -> Post:
+        """Restore soft-deleted post."""
+        post = await self.get_by_id(db, post_id, include_deleted=True)
+        if post.author_id != user.id and user.role not in [
+            UserRole.SUPER_ADMIN,
+            UserRole.MUNICIPALITY_ADMIN,
+        ]:
+            raise ForbiddenException("You cannot restore this post")
+
+        post.is_deleted = False
+        post.deleted_at = None
+        post.status = PostStatus.PUBLISHED
+        await db.commit()
+        await db.refresh(post)
+        return post
+
+    async def react(
+        self, db: AsyncSession, post_id: str, user: User, reaction_type: str = "like"
+    ) -> Tuple[bool, int]:
+        """React to a post (toggle reaction)."""
+        post = await self.get_by_id(db, post_id)
+
+        stmt = select(Reaction).where(
+            Reaction.post_id == post_id,
+            Reaction.user_id == user.id,
+            Reaction.reaction_type == reaction_type,
+        )
+        res = await db.execute(stmt)
+        existing = res.scalar_one_or_none()
+
+        if existing:
+            await db.delete(existing)
+            if reaction_type == "like" and post.like_count > 0:
+                post.like_count -= 1
+            is_active = False
+        else:
+            new_reaction = Reaction(
+                post_id=post_id,
+                user_id=user.id,
+                reaction_type=reaction_type,
+            )
+            db.add(new_reaction)
+            if reaction_type == "like":
+                post.like_count += 1
+            is_active = True
+
+        await db.commit()
+        await db.refresh(post)
+        return is_active, post.like_count
+
+    async def save(self, db: AsyncSession, post_id: str, user: User) -> bool:
+        """Toggle saved status of a post."""
+        post = await self.get_by_id(db, post_id)
+
+        stmt = select(SavedPost).where(
+            SavedPost.post_id == post_id, SavedPost.user_id == user.id
+        )
+        res = await db.execute(stmt)
+        existing = res.scalar_one_or_none()
+
+        if existing:
+            await db.delete(existing)
+            is_saved = False
+        else:
+            new_saved = SavedPost(post_id=post_id, user_id=user.id)
+            db.add(new_saved)
+            is_saved = True
+
+        await db.commit()
+        return is_saved
+
+    async def report_post(
+        self, db: AsyncSession, post_id: str, user: User, reason: str, details: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Reporting hook for moderation."""
+        post = await self.get_by_id(db, post_id)
+
+        flags = dict(post.moderation_flags or {})
+        reports = flags.get("reports", [])
+        reports.append({
+            "reporter_user_id": user.id,
+            "reason": reason,
+            "details": details,
+            "reported_at": datetime.now(timezone.utc).isoformat(),
+        })
+        flags["reports"] = reports
+        flags["reported_count"] = len(reports)
+        flags["review_required"] = True
+        post.moderation_flags = flags
+
+        await db.commit()
+        await db.refresh(post)
+        return {
+            "post_id": post.id,
+            "reported": True,
+            "moderation_status": "under_review",
+            "message": "Report submitted for moderation review",
+        }
+
     async def list_global_feed(
-        self, db: AsyncSession, params: FeedFilterParams, current_user: Optional[User] = None
-    ) -> PaginatedResponse[PostResponse]:
-        from backend.app.services.feed_service import feed_service
-        return await feed_service.get_feed(db, params, current_user)
+        self,
+        db: AsyncSession,
+        cursor: Optional[str] = None,
+        viewer: Optional[User] = None,
+        limit: int = 20,
+        filters: Optional[FeedFilterParams] = None,
+    ) -> CursorPaginatedResponse[PostResponse]:
+        """Fetch global feed using stable cursor pagination (created_at DESC, id DESC)."""
+        query = (
+            select(Post)
+            .options(selectinload(Post.author))
+            .where(Post.is_deleted == False)
+            .where(Post.status == PostStatus.PUBLISHED)
+        )
+
+        # Apply feed filters if supplied
+        if filters:
+            if filters.scope == "national":
+                query = query.where(Post.scope == PostScope.NATIONAL)
+            elif filters.scope == "ward":
+                target_ward = filters.ward_number or (viewer.ward_number if viewer else None)
+                target_muni = filters.municipality or (viewer.municipality if viewer else None)
+                if target_ward:
+                    query = query.where(Post.ward_number == target_ward)
+                if target_muni:
+                    query = query.where(Post.municipality == target_muni)
+            elif filters.scope == "community":
+                if filters.community_id:
+                    query = query.where(Post.community_id == filters.community_id)
+                else:
+                    query = query.where(Post.community_id.is_not(None))
+
+            if filters.source_type:
+                query = query.where(Post.source_type == filters.source_type)
+
+            if filters.ward_number and filters.scope != "ward":
+                query = query.where(Post.ward_number == filters.ward_number)
+            if filters.municipality and filters.scope != "ward":
+                query = query.where(Post.municipality == filters.municipality)
+            if filters.community_id and filters.scope != "community":
+                query = query.where(Post.community_id == filters.community_id)
+
+            if filters.cursor and not cursor:
+                cursor = filters.cursor
+
+        # Stable cursor filtering
+        if cursor:
+            cursor_data = decode_feed_cursor(cursor)
+            if cursor_data:
+                cursor_dt, cursor_id = cursor_data
+                query = query.where(
+                    or_(
+                        Post.created_at < cursor_dt,
+                        (Post.created_at == cursor_dt) & (Post.id < cursor_id),
+                    )
+                )
+
+        query = query.order_by(Post.created_at.desc(), Post.id.desc())
+
+        # Over-fetch by 2x limit to allow in-memory resolver filtering without breaking page size
+        fetch_limit = limit * 2 + 1
+        query = query.limit(fetch_limit)
+
+        result = await db.execute(query)
+        candidates = result.scalars().all()
+
+        # Filter candidates via visibility_resolver
+        visible_posts: List[Post] = []
+        for p in candidates:
+            stype = p.source_type.value if hasattr(p.source_type, "value") else str(p.source_type)
+            can_see = await visibility_resolver.can_view(
+                db=db,
+                source_type=stype,
+                source_id=p.source_id,
+                viewer=viewer,
+                post=p,
+            )
+            if can_see:
+                visible_posts.append(p)
+                if len(visible_posts) == limit + 1:
+                    break
+
+        has_more = len(visible_posts) > limit
+        page_items = visible_posts[:limit]
+
+        next_cursor = None
+        if has_more and page_items:
+            last_item = page_items[-1]
+            next_cursor = encode_feed_cursor(last_item.created_at, last_item.id)
+
+        formatted_items = [await self.format_post(db, p, current_user=viewer) for p in page_items]
+
+        return CursorPaginatedResponse[PostResponse](
+            items=formatted_items,
+            next_cursor=next_cursor,
+            has_more=has_more,
+            limit=limit,
+        )
 
     async def list_posts_by_source(
         self,
         db: AsyncSession,
         source_type: str,
         source_id: str,
-        params: PaginationParams,
-        current_user: Optional[User] = None,
-    ) -> PaginatedResponse[PostResponse]:
-        query = select(Post).options(selectinload(Post.author))
-        count_query = select(func.count(Post.id))
+        cursor: Optional[str] = None,
+        viewer: Optional[User] = None,
+        limit: int = 20,
+        params: Optional[PaginationParams] = None,
+    ) -> CursorPaginatedResponse[PostResponse]:
+        """Fetch posts by source. Resolves visibility before returning."""
+        # Check source visibility
+        can_see = await visibility_resolver.can_view(
+            db=db,
+            source_type=source_type,
+            source_id=source_id,
+            viewer=viewer,
+        )
+        if not can_see:
+            raise ForbiddenException(f"Viewer not authorized for source {source_type}:{source_id}")
+
+        query = (
+            select(Post)
+            .options(selectinload(Post.author))
+            .where(Post.is_deleted == False)
+            .where(Post.status == PostStatus.PUBLISHED)
+        )
 
         if source_type == "community":
-            query = query.where(Post.community_id == source_id)
-            count_query = count_query.where(Post.community_id == source_id)
+            query = query.where(or_(Post.community_id == source_id, (Post.source_type == PostSourceType.COMMUNITY) & (Post.source_id == source_id)))
         elif source_type in ("author", "user"):
             query = query.where(Post.author_id == source_id)
-            count_query = count_query.where(Post.author_id == source_id)
+        elif source_type == "government_notice":
+            query = query.where((Post.source_type == PostSourceType.GOVERNMENT_NOTICE) & (Post.source_id == source_id))
+        elif source_type == "event":
+            query = query.where((Post.source_type == PostSourceType.EVENT) & (Post.source_id == source_id))
         elif source_type == "ward":
             try:
                 ward_num = int(source_id)
                 query = query.where(Post.ward_number == ward_num)
-                count_query = count_query.where(Post.ward_number == ward_num)
             except ValueError:
                 pass
+        else:
+            query = query.where(Post.source_type == source_type, Post.source_id == source_id)
 
-        total_res = await db.execute(count_query)
-        total = total_res.scalar_one() or 0
+        # Handle cursor
+        if cursor:
+            cursor_data = decode_feed_cursor(cursor)
+            if cursor_data:
+                cursor_dt, cursor_id = cursor_data
+                query = query.where(
+                    or_(
+                        Post.created_at < cursor_dt,
+                        (Post.created_at == cursor_dt) & (Post.id < cursor_id),
+                    )
+                )
 
-        query = (
-            query.order_by(Post.created_at.desc())
-            .offset((params.page - 1) * params.page_size)
-            .limit(params.page_size)
-        )
+        query = query.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
         result = await db.execute(query)
         posts = result.scalars().all()
 
-        formatted = [await self.format_post(db, p, current_user) for p in posts]
-        return PaginatedResponse[PostResponse](
-            items=formatted,
-            total=total,
-            page=params.page,
-            page_size=params.page_size,
-            has_next=(params.page * params.page_size) < total,
+        has_more = len(posts) > limit
+        page_items = posts[:limit]
+
+        next_cursor = None
+        if has_more and page_items:
+            last_item = page_items[-1]
+            next_cursor = encode_feed_cursor(last_item.created_at, last_item.id)
+
+        formatted_items = [await self.format_post(db, p, current_user=viewer) for p in page_items]
+
+        return CursorPaginatedResponse[PostResponse](
+            items=formatted_items,
+            next_cursor=next_cursor,
+            has_more=has_more,
+            limit=limit,
         )
 
     async def attach_media(
@@ -251,6 +614,11 @@ class PostService:
         post.media_category_label = media_data.get("category_label") or media_data.get("categoryLabel")
         post.media_headline = media_data.get("headline")
         post.media_summary = media_data.get("summary")
+
+        # Also append to media_attachments list
+        attachments = list(post.media_attachments or [])
+        attachments.append(media_data)
+        post.media_attachments = attachments
 
         await db.commit()
         await db.refresh(post)

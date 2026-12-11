@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.dependencies import get_current_user, get_db
@@ -16,7 +17,7 @@ async def create_comment(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Add a comment or reply to a post."""
+    """Add a comment or threaded reply to a post."""
     return await comment_service.create_comment(db, post_id, current_user, comment_in)
 
 
@@ -24,7 +25,7 @@ async def create_comment(
 async def list_comments(
     post_id: str,
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+    page_size: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
     """List paginated comments for a post."""
@@ -46,6 +47,6 @@ async def delete_comment(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete a comment."""
+    """Soft delete a comment."""
     await comment_service.delete_comment(db, comment_id, current_user)
     return MessageResponse(message="Comment deleted successfully")

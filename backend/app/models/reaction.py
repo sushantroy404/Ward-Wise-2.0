@@ -7,8 +7,8 @@ from backend.app.models.base import BaseModel
 class Reaction(BaseModel):
     __tablename__ = "reactions"
     __table_args__ = (
-        UniqueConstraint("user_id", "post_id", name="uq_reactions_user_post"),
-        UniqueConstraint("user_id", "comment_id", name="uq_reactions_user_comment"),
+        UniqueConstraint("user_id", "post_id", "reaction_type", name="uq_reactions_user_post_type"),
+        UniqueConstraint("user_id", "comment_id", "reaction_type", name="uq_reactions_user_comment_type"),
     )
 
     user_id: Mapped[str] = mapped_column(

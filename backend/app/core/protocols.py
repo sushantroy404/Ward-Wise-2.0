@@ -25,21 +25,28 @@ class PermissionCheckerProtocol(Protocol):
 
 @runtime_checkable
 class PostServiceProtocol(Protocol):
-    """Protocol defining the Canonical Post & Feed operations for all developers."""
+    """Protocol defining the Canonical Post & Feed operations for all developers (P1, P2, P3)."""
 
     async def create_post(
-        self, db: AsyncSession, author: User, post_in: PostCreate
-    ) -> PostResponse:
+        self,
+        db: AsyncSession,
+        source_type: Any = ...,
+        source_id: Optional[str] = None,
+        author: Optional[User] = None,
+        payload: Optional[Any] = None,
+        *,
+        system: bool = False,
+    ) -> Any:
         ...
 
     async def get_post(
         self, db: AsyncSession, post_id: str, current_user: Optional[User] = None
-    ) -> PostResponse:
+    ) -> Any:
         ...
 
     async def list_global_feed(
         self, db: AsyncSession, params: FeedFilterParams, current_user: Optional[User] = None
-    ) -> PaginatedResponse[PostResponse]:
+    ) -> Any:
         ...
 
     async def list_posts_by_source(
@@ -47,14 +54,34 @@ class PostServiceProtocol(Protocol):
         db: AsyncSession,
         source_type: str,
         source_id: str,
-        params: PaginationParams,
+        params: Optional[PaginationParams] = None,
         current_user: Optional[User] = None,
-    ) -> PaginatedResponse[PostResponse]:
+    ) -> Any:
         ...
 
-    async def attach_media(
-        self, db: AsyncSession, post_id: str, media_data: Dict[str, Any], current_user: User
-    ) -> PostResponse:
+    async def update_post(
+        self, db: AsyncSession, post_id: str, post_in: Any, current_user: User
+    ) -> Any:
+        ...
+
+    async def delete_post(
+        self, db: AsyncSession, post_id: str, current_user: User
+    ) -> None:
+        ...
+
+    async def restore_post(
+        self, db: AsyncSession, post_id: str, current_user: User
+    ) -> Any:
+        ...
+
+    async def react(
+        self, db: AsyncSession, post_id: str, reaction_type: str, current_user: User
+    ) -> Dict[str, Any]:
+        ...
+
+    async def save(
+        self, db: AsyncSession, post_id: str, current_user: User
+    ) -> Dict[str, Any]:
         ...
 
 

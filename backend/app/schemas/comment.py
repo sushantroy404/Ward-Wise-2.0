@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -24,5 +24,8 @@ class CommentResponse(BaseModel):
     author: CommentAuthorSummary
     content: str
     parentId: Optional[str] = None
+    depth: int = 0
+    isDeleted: bool = False
     createdAt: datetime
     createdAtLabel: str
+    replies: Optional[List["CommentResponse"]] = None
