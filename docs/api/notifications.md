@@ -108,3 +108,77 @@ It handles lifecycle alerts across communities, events, civic discussions, and o
 }
 ```
 - **Response:** `200 OK` — Returns updated `NotificationPreferenceResponse`.
+
+---
+
+## 3. Frontend Contract: Notice Notification Cards
+
+Civic notice notifications appear in the citizen's main inbox with distinctive visual cues and deep-linking targets.
+
+### 3.1 Notice Published Notification Card Example
+Dispatched when an official notice is gazetted for the citizen's ward or an authority they follow.
+
+```json
+{
+  "id": "notif-civic-801",
+  "recipient_id": "u-citizen-w4-1",
+  "type": "civic",
+  "actor_id": "auth-ward-4",
+  "actor_name": "Ward 4 Administration",
+  "actor_avatar_url": "https://storage.wardwise.gov.np/emblems/ward-4.png",
+  "actor_label": "Ward Office",
+  "target_type": "notice",
+  "target_id": "notice-water-maintenance-2026",
+  "message_prefix": "Official Notice:",
+  "message_middle": "Ward 4 Administration issued a new civic notice: 'Ward 4 Water Pipeline Maintenance Schedule'.",
+  "context_label": "Ward 4",
+  "target_to": "/notices/notice-water-maintenance-2026",
+  "payload": {
+    "notice_id": "notice-water-maintenance-2026",
+    "title": "Ward 4 Water Pipeline Maintenance Schedule",
+    "reference_number": "WW-W4-2026-088",
+    "ward_number": 4,
+    "priority": "important",
+    "category": "infrastructure",
+    "expiry_date": "2026-10-15T00:00:00Z"
+  },
+  "is_read": false,
+  "read_at": null,
+  "created_at": "2026-10-01T08:30:00Z"
+}
+```
+
+### 3.2 Notice Deadline Approaching Card Example
+Dispatched $N$ days prior to an application cutoff, hearing, or registration deadline.
+
+```json
+{
+  "id": "notif-civic-802",
+  "recipient_id": "u-citizen-w4-1",
+  "type": "civic",
+  "actor_id": "auth-ward-4",
+  "actor_name": "Ward 4 Revenue Office",
+  "actor_label": "Civic Notice",
+  "target_type": "notice",
+  "target_id": "deadline-notice-tax-rebate-2026-2d",
+  "message_prefix": "Deadline Approaching:",
+  "message_middle": "Deadline approaching for notice 'Property Tax Rebate Application Cutoff': 2 day(s) remaining.",
+  "target_to": "/notices/notice-tax-rebate-2026",
+  "payload": {
+    "notice_id": "notice-tax-rebate-2026",
+    "title": "Property Tax Rebate Application Cutoff",
+    "days_remaining": 2,
+    "priority": "urgent",
+    "expiry_date": "2026-10-04T17:00:00Z"
+  },
+  "is_read": false,
+  "read_at": null,
+  "created_at": "2026-10-02T09:00:00Z"
+}
+```
+
+### 3.3 Notice Withdrawal Retraction Behavior
+When an issuing authority withdraws a notice (`notice.withdrawn` domain event):
+- All unread and read notifications tied to the notice (`target_type == 'notice'` and `target_id` matching the notice or deadline reminder prefix) are **immediately retracted** from all recipient inboxes.
+- This prevents citizens from encountering 404 or dead-end pages when clicking past notifications.
+- Re-delivery of either publish or withdraw events is completely idempotent and safe.

@@ -362,10 +362,11 @@ def setup_notification_event_handlers(
     # -------------------------------------------------------------------------
 
     def on_notice_published(evt: DomainEvent) -> None:
-        # Strictly never notify for unpublished drafts
+        # Strictly never notify for unpublished drafts or withdrawn notices
         status = evt.payload.get("status", "published")
         is_published = evt.payload.get("is_published", True)
-        if status != "published" or not is_published:
+        is_withdrawn = evt.payload.get("is_withdrawn", False)
+        if status != "published" or not is_published or is_withdrawn:
             return
 
         notice_id = evt.payload.get("notice_id")
@@ -402,13 +403,15 @@ def setup_notification_event_handlers(
                 message_middle=f"{issuer} issued a new civic notice: '{title}'.",
                 target_to=f"/notices/{notice_id}",
                 payload=evt.payload,
+                idempotent=True,
             )
 
     def on_notice_deadline_approaching(evt: DomainEvent) -> None:
-        # Strictly never notify for unpublished drafts
+        # Strictly never notify for unpublished drafts or withdrawn notices
         status = evt.payload.get("status", "published")
         is_published = evt.payload.get("is_published", True)
-        if status != "published" or not is_published:
+        is_withdrawn = evt.payload.get("is_withdrawn", False)
+        if status != "published" or not is_published or is_withdrawn:
             return
 
         notice_id = evt.payload.get("notice_id")
@@ -447,7 +450,18 @@ def setup_notification_event_handlers(
                 target_to=f"/notices/{notice_id}",
                 payload=evt.payload,
                 grouping_window_seconds=86400,
+                idempotent=True,
             )
+
+    def on_notice_withdrawn(evt: DomainEvent) -> None:
+        """Handle notice withdrawal by cleaning up any associated notifications."""
+        notice_id = evt.payload.get("notice_id")
+        if not notice_id:
+            return
+        notification_service.remove_notifications_for_target(
+            target_type="notice",
+            target_id=notice_id,
+        )
 
     # -------------------------------------------------------------------------
     # Register handlers with Event Bus
@@ -469,3 +483,4 @@ def setup_notification_event_handlers(
     bus.subscribe("post.reaction", on_post_reaction)
     bus.subscribe("notice.published", on_notice_published)
     bus.subscribe("notice.deadline_approaching", on_notice_deadline_approaching)
+    bus.subscribe("notice.withdrawn", on_notice_withdrawn)

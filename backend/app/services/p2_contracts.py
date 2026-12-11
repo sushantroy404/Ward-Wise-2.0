@@ -303,7 +303,7 @@ class StubPostService:
                     or p.community_id == source_id
                     or "government" in (p.category or "")
                 )
-                and p.visibility != "draft"
+                and p.visibility not in ("draft", "withdrawn")
             ][:limit]
         return []
 
@@ -383,7 +383,7 @@ class StubPostService:
         q = query.strip().lower()
         results: list[CanonicalPostDTO] = []
         for post in self._posts:
-            if post.visibility == "draft":
+            if post.visibility in ("draft", "withdrawn"):
                 continue
             if category and category != "all" and post.category != category:
                 continue

@@ -2,7 +2,7 @@
 
 **Owner:** Person 2 (Communities & Engagement)  
 **Co-Owners:** Person 1 (Core Backend / Posts Infrastructure), Person 3 (Civic Services & Notices)  
-**Status:** Canonical Reference (Phase 7)
+**Status:** Canonical Reference (Phases 7 & 8)
 
 ---
 
@@ -72,17 +72,32 @@ To prevent duplicated schemas, redundant storage, or boundary leaks, **Person 2 
 - **Draft Protection:**
   - Validates `status != "draft"` before dispatch.
 
+### 2.3 `notice.withdrawn`
+- **Trigger:** Emitted when a civic notice is retracted or cancelled by an authorized official.
+- **Handler:** `on_notice_withdrawn` in `backend/app/modules/notifications/event_bus.py`.
+- **Retraction Behavior:**
+  - Removes all notifications matching `target_type="notice"` and `(target_id == notice_id or target_id.like(f"deadline-{notice_id}%"))` across all citizen inboxes.
+  - Re-delivery safe: Multiple withdrawal events execute idempotently with zero errors.
+
 ---
 
-## 3. Explore Government Notices Section
+## 3. Explore Government Notices Section & Ranking Formulation
 
 - **Endpoint:** `GET /api/v1/explore`
-- **Service Method:** `ExploreService.get_explore_feed(viewer, ward_number, limit)`
+- **Service Method:** `ExploreService.get_explore_feed(viewer, category, province, limit)`
 - **Retrieval Pipeline:**
-  1. Calls `PostService.list_posts_by_source(source_type="government_notice", source_id="all", limit=5, viewer=viewer)`.
+  1. Calls `PostService.list_posts_by_source(source_type="government_notice", source_id="government_notice", limit=limit, viewer=viewer)`.
   2. Queries `NoticeReadService.get_notice_metadata(notice_id)` to enrich items with reference numbers, official departments, and expiry dates.
-  3. **Strict Draft Guard:** Filters out any notice where `post.visibility == "draft"` or `metadata.status != "published"`.
-  4. Returns structured `GovernmentNoticeItem` cards in `ExploreFeedResponse.government_notices`.
+  3. **Strict Draft & Withdrawal Guard:** Filters out any notice where `post.visibility in ("draft", "withdrawn")` or `metadata.status != "published"` or `metadata.is_withdrawn`.
+  4. **Deterministic Ranking Formulation:** Notices are sorted by a composite score factoring:
+     - **Recency:** 30-day linear decay ($100 - \text{days\_old} \times 3.33$).
+     - **Deadline Proximity Boost:**
+       - Imminent deadline (0–3 days): $+50.0 \dots +80.0$ points.
+       - Approaching deadline (4–7 days): $+30.0 \dots +45.0$ points.
+       - Far future deadline (8–14 days): $+10.0$ points.
+       - Expired deadline ($\text{diff} < 0$): $-1000.0$ penalty (pushed to end or suppressed).
+     - **Priority Weight:** `urgent`: $+30.0$, `important`: $+15.0$, `normal`: $+0.0$.
+  5. Returns structured `GovernmentNoticeItem` cards in `ExploreFeedResponse.government_notices`.
 
 ---
 

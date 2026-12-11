@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Sequence
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, update, delete, or_
 from sqlalchemy.orm import Session
 
 from app.modules.notifications.models import Notification, NotificationPreference
@@ -109,6 +109,44 @@ class NotificationRepository:
             .limit(1)
         )
         return self.session.scalar(stmt)
+
+    def find_by_target(
+        self,
+        *,
+        recipient_id: str,
+        target_type: str,
+        target_id: str,
+    ) -> Notification | None:
+        """Find an existing notification for a recipient and target, read or unread."""
+        stmt = (
+            select(Notification)
+            .where(
+                Notification.recipient_id == recipient_id,
+                Notification.target_type == target_type,
+                Notification.target_id == target_id,
+            )
+            .order_by(Notification.created_at.desc())
+            .limit(1)
+        )
+        return self.session.scalar(stmt)
+
+    def delete_by_target(
+        self,
+        *,
+        target_type: str,
+        target_id: str,
+    ) -> int:
+        """Delete all notifications for a given target_type and target_id (or deadline prefix)."""
+        stmt = delete(Notification).where(
+            Notification.target_type == target_type,
+            or_(
+                Notification.target_id == target_id,
+                Notification.target_id.like(f"deadline-{target_id}%"),
+            ),
+        )
+        res = self.session.execute(stmt)
+        self.session.flush()
+        return res.rowcount
 
     def get_preference(self, user_id: str) -> NotificationPreference | None:
         stmt = select(NotificationPreference).where(NotificationPreference.user_id == user_id)

@@ -24,9 +24,11 @@ from app.modules.search.schemas import (
 from app.modules.search.service import SearchService
 from app.services.p2_contracts import (
     AuthenticatedUser,
+    NoticeReadServiceProtocol,
     PostServiceProtocol,
     UserLookupProtocol,
     get_db,
+    get_notice_read_service,
     get_optional_user,
     get_post_service,
     get_user_lookup_service,
@@ -51,6 +53,7 @@ def unified_search_endpoint(
     viewer: AuthenticatedUser | None = Depends(get_optional_user),
     post_service: PostServiceProtocol = Depends(get_post_service),
     user_lookup: UserLookupProtocol = Depends(get_user_lookup_service),
+    notice_read_service: NoticeReadServiceProtocol = Depends(get_notice_read_service),
 ) -> UnifiedSearchResponse:
     """Unified cross-domain search across Communities, Events, Users, and Posts.
 
@@ -61,6 +64,7 @@ def unified_search_endpoint(
         db,
         post_service=post_service,
         user_lookup=user_lookup,
+        notice_read_service=notice_read_service,
     )
 
     comms_out: list[SearchCommunityResult] = []
@@ -180,12 +184,14 @@ def suggest_endpoint(
     viewer: AuthenticatedUser | None = Depends(get_optional_user),
     post_service: PostServiceProtocol = Depends(get_post_service),
     user_lookup: UserLookupProtocol = Depends(get_user_lookup_service),
+    notice_read_service: NoticeReadServiceProtocol = Depends(get_notice_read_service),
 ) -> SuggestionResponse:
     """Fast autocomplete suggestions across communities, events, and civic users."""
     service = SearchService(
         db,
         post_service=post_service,
         user_lookup=user_lookup,
+        notice_read_service=notice_read_service,
     )
     raw_suggestions = service.suggest(q, limit=limit, viewer=viewer)
     items = [SuggestionItem(**s) for s in raw_suggestions]

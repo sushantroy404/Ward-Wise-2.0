@@ -50,6 +50,7 @@ class NotificationService:
         target_to: str = "/notifications",
         payload: dict[str, Any] | None = None,
         grouping_window_seconds: int = 3600,
+        idempotent: bool = False,
     ) -> Notification | None:
         """Create or group a notification respecting user preferences and de-duplication rules."""
         # 1. Preference check
@@ -62,13 +63,23 @@ class NotificationService:
             if type == "announcement" and not pref.pinned_announcements:
                 return None
 
+        # 2. Idempotent target delivery check (safe against re-delivery of notice/event alerts)
+        if (idempotent or type == "civic" or target_type == "notice") and target_type and target_id:
+            existing_target = self.repo.find_by_target(
+                recipient_id=recipient_id,
+                target_type=target_type,
+                target_id=target_id,
+            )
+            if existing_target:
+                return existing_target
+
         now = datetime.now(timezone.utc)
         clean_payload = dict(payload or {})
         if actor_name:
             clean_payload.setdefault("actors", [actor_name])
         clean_payload.setdefault("group_count", 1)
 
-        # 2. De-duplication and grouping rule
+        # 3. De-duplication and grouping rule
         # If an unread notification exists for the same target & type within the grouping window,
         # collapse and bump it instead of generating duplicate noise.
         if grouping_window_seconds > 0 and target_type and target_id:
@@ -199,4 +210,16 @@ class NotificationService:
             civic_and_event_reminders=civic_and_event_reminders,
             email_enabled=email_enabled,
             push_enabled=push_enabled,
+        )
+
+    def remove_notifications_for_target(
+        self,
+        *,
+        target_type: str,
+        target_id: str,
+    ) -> int:
+        """Remove all notifications associated with a target (e.g. withdrawn civic notice)."""
+        return self.repo.delete_by_target(
+            target_type=target_type,
+            target_id=target_id,
         )

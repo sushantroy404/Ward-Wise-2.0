@@ -41,6 +41,61 @@ def _compute_trending_score(c: Community) -> float:
     return round((ppd * 2.0) + mc, 2)
 
 
+def _compute_notice_ranking_score(
+    item: GovernmentNoticeItem, now: datetime
+) -> tuple[float, float, str]:
+    """Deterministic ranking formula for government notices:
+
+    1. Base recency (normalized days since publication, max 100)
+    2. Deadline proximity boost (imminent deadlines in next 7 days get high urgency)
+    3. Priority weight (urgent: +30, important: +15)
+    Expired notices are ranked at bottom (-1000).
+    """
+    created_ts = item.created_at.timestamp() if item.created_at else 0.0
+
+    # Priority boost
+    priority_boost = 0.0
+    p = (item.priority or "normal").lower()
+    if p == "urgent":
+        priority_boost = 30.0
+    elif p == "important":
+        priority_boost = 15.0
+
+    # Deadline proximity boost
+    deadline_boost = 0.0
+    if item.expiry_date:
+        try:
+            exp_str = item.expiry_date.replace("Z", "+00:00")
+            if len(exp_str) == 10:
+                exp_dt = datetime.fromisoformat(exp_str).replace(tzinfo=timezone.utc)
+            else:
+                exp_dt = datetime.fromisoformat(exp_str)
+                if exp_dt.tzinfo is None:
+                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+
+            diff_days = (exp_dt - now).total_seconds() / 86400.0
+            if diff_days < 0:
+                # Expired notice
+                deadline_boost = -1000.0
+            elif diff_days <= 3.0:
+                # Imminent deadline (0-3 days remaining)
+                deadline_boost = 50.0 + (3.0 - diff_days) * 10.0
+            elif diff_days <= 7.0:
+                # Approaching deadline (4-7 days remaining)
+                deadline_boost = 30.0 + (7.0 - diff_days) * 5.0
+            elif diff_days <= 14.0:
+                deadline_boost = 10.0
+        except Exception:
+            deadline_boost = 0.0
+
+    # Recency component: decay over 30 days
+    days_old = max(0.0, (now.timestamp() - created_ts) / 86400.0) if created_ts > 0 else 30.0
+    recency_score = max(0.0, 100.0 - (days_old * 3.33))
+
+    total_score = round(recency_score + deadline_boost + priority_boost, 2)
+    return (total_score, created_ts, item.id)
+
+
 class ExploreService:
     """Aggregates trending communities, upcoming events, ward-tailored suggestions,
 
@@ -198,8 +253,8 @@ class ExploreService:
                 )
 
             for p in raw_notices:
-                # Strictly prevent any leakage of unpublished drafts
-                if p.visibility == "draft":
+                # Strictly prevent any leakage of unpublished drafts or withdrawn notices
+                if p.visibility in ("draft", "withdrawn") or getattr(p, "status", None) == "withdrawn":
                     continue
 
                 # Query P3 NoticeReadService for metadata
@@ -208,7 +263,7 @@ class ExploreService:
                     if self.notice_read_service
                     else None
                 )
-                if meta and meta.status != "published":
+                if meta and (meta.status != "published" or getattr(meta, "is_withdrawn", False)):
                     continue
 
                 notices.append(
@@ -228,6 +283,10 @@ class ExploreService:
                         department=meta.department if meta else None,
                     )
                 )
+
+            # Sort notices deterministically using recency, deadline proximity, and priority
+            notices.sort(key=lambda n: _compute_notice_ranking_score(n, now), reverse=True)
+            notices = notices[:limit]
 
         # ---------------------------------------------------------------------
         # 5. Deterministic ETag and Cache Fingerprint

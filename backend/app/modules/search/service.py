@@ -42,9 +42,11 @@ from app.modules.events.models import Event
 from app.services.p2_contracts import (
     AuthenticatedUser,
     CanonicalPostDTO,
+    NoticeReadServiceProtocol,
     PostServiceProtocol,
     UserLookupProtocol,
     UserSearchResultDTO,
+    get_notice_read_service,
     get_post_service,
     get_user_lookup_service,
 )
@@ -75,10 +77,12 @@ class SearchService:
         session: Session,
         post_service: PostServiceProtocol | None = None,
         user_lookup: UserLookupProtocol | None = None,
+        notice_read_service: NoticeReadServiceProtocol | None = None,
     ) -> None:
         self.session = session
         self.post_service = post_service or get_post_service()
         self.user_lookup = user_lookup or get_user_lookup_service()
+        self.notice_read_service = notice_read_service or get_notice_read_service()
 
     def search_communities(
         self,
@@ -217,10 +221,21 @@ class SearchService:
             q,
             province=province,
             category="government_notice",
-            limit=limit,
+            limit=limit * 2,
         )
-        # Ensure unpublished drafts are never leaked
-        return [p for p in results if p.visibility != "draft"]
+        # Ensure unpublished drafts and withdrawn notices are never leaked
+        filtered: list[CanonicalPostDTO] = []
+        for p in results:
+            if p.visibility in ("draft", "withdrawn") or getattr(p, "status", None) == "withdrawn":
+                continue
+            if self.notice_read_service:
+                meta = self.notice_read_service.get_notice(p.id)
+                if meta and (meta.status != "published" or getattr(meta, "is_withdrawn", False)):
+                    continue
+            filtered.append(p)
+            if len(filtered) >= limit:
+                break
+        return filtered
 
     def suggest(
         self,
