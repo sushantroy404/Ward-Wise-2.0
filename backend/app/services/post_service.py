@@ -86,6 +86,19 @@ class PostService:
         if isinstance(actual_source_type, str):
             actual_source_type = PostSourceType(actual_source_type)
 
+        # Idempotent creation for government_notice by (source_type, source_id)
+        if actual_source_type == PostSourceType.GOVERNMENT_NOTICE and actual_source_id:
+            existing_res = await actual_db.execute(
+                select(Post).where(
+                    Post.source_type == PostSourceType.GOVERNMENT_NOTICE,
+                    Post.source_id == actual_source_id,
+                    Post.is_deleted == False,
+                )
+            )
+            existing_post = existing_res.scalar_one_or_none()
+            if existing_post:
+                return existing_post
+
         # Infer community_id if source_type is community
         community_id = post_in.community_id
         if actual_source_type == PostSourceType.COMMUNITY and actual_source_id:
@@ -629,6 +642,28 @@ class PostService:
         await db.commit()
         await db.refresh(post)
         return await self.format_post(db, post, current_user)
+
+    async def withdraw_post_by_source(
+        self,
+        db: AsyncSession,
+        source_type: str,
+        source_id: str,
+    ) -> int:
+        """Unpublish/withdraw posts for a source without deleting audit history."""
+        st = PostSourceType(source_type) if isinstance(source_type, str) else source_type
+        res = await db.execute(
+            select(Post).where(
+                Post.source_type == st,
+                Post.source_id == source_id,
+                Post.is_deleted == False,
+            )
+        )
+        count = 0
+        for post in res.scalars().all():
+            post.status = PostStatus.REMOVED
+            count += 1
+        await db.flush()
+        return count
 
 
 post_service = PostService()
