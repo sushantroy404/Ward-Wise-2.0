@@ -306,13 +306,19 @@ class PostService:
         await db.refresh(post)
         return post
 
-    async def delete_post(self, db: AsyncSession, post_id: str, user: User) -> None:
+    async def delete_post(
+        self, db: AsyncSession, post_id: str, user: User, *, is_moderator: bool = False
+    ) -> None:
         """Soft delete post."""
         post = await self.get_by_id(db, post_id)
-        if post.author_id != user.id and user.role not in [
-            UserRole.SUPER_ADMIN,
-            UserRole.MUNICIPALITY_ADMIN,
-        ]:
+        if (
+            not is_moderator
+            and post.author_id != user.id
+            and user.role not in [
+                UserRole.SUPER_ADMIN,
+                UserRole.MUNICIPALITY_ADMIN,
+            ]
+        ):
             raise ForbiddenException("You cannot delete this post")
 
         post.is_deleted = True

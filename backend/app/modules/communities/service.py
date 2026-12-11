@@ -843,7 +843,7 @@ class CommunityService:
             raise BadRequestException("Post does not belong to this community")
 
         # Soft delete / remove post via canonical PostService
-        await post_service.delete_post(db=self.db, post_id=post_id, user=actor)
+        await post_service.delete_post(db=self.db, post_id=post_id, user=actor, is_moderator=True)
 
         # Record moderation action log
         log = CommunityModerationLog(
