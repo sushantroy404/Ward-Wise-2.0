@@ -39,11 +39,21 @@ class Settings(BaseSettings):
     ]
 
     # File Storage
+    STORAGE_BACKEND: str = "local"  # "local" or "s3"
     UPLOAD_DIR: str = str(Path(__file__).resolve().parent.parent.parent / "uploads")
     STATIC_UPLOADS_URL: str = "/uploads"
+    S3_BUCKET: str = "wardwise-private"
+    S3_ENDPOINT_URL: str = ""
+    S3_ACCESS_KEY: str = ""
+    S3_SECRET_KEY: str = ""
+    S3_REGION: str = "us-east-1"
     MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024  # 10 MB
     ALLOWED_IMAGE_EXTENSIONS: List[str] = [".jpg", ".jpeg", ".png", ".webp", ".gif"]
     ALLOWED_DOCUMENT_EXTENSIONS: List[str] = [".pdf"]
+
+    # Background Jobs
+    JOB_WORKER_POLL_INTERVAL: float = 1.0
+    JOB_MAX_ATTEMPTS: int = 3
 
     @field_validator("DATABASE_URL", mode="before")
     def assemble_db_connection(cls, v: str) -> str:
