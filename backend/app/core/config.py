@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     JOB_WORKER_POLL_INTERVAL: float = 1.0
     JOB_MAX_ATTEMPTS: int = 3
 
+    # AI Usage & Limits
+    AI_ENABLED: bool = True
+    AI_DAILY_LIMIT_PER_USER: int = 50
+    AI_FEATURE_LIMITS: dict = {"post_insight": 30, "notice_draft": 20}
+
     @field_validator("DATABASE_URL", mode="before")
     def assemble_db_connection(cls, v: str) -> str:
         if isinstance(v, str):
