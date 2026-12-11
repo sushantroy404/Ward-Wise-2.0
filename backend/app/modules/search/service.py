@@ -12,13 +12,26 @@ from typing import Any, List, Optional
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.models.post import Post, PostStatus, PostVisibility
+from backend.app.models.user import User
 from backend.app.modules.communities.models import Community, CommunityVisibility
 from backend.app.modules.communities.schemas import CommunityResponse
 from backend.app.modules.communities.service import CommunityService
 from backend.app.modules.events.models import Event, EventStatus, EventVisibility
 from backend.app.modules.events.schemas import EventResponse
 from backend.app.modules.events.service import EventService
-from backend.app.modules.search.schemas import SearchResponse, SearchResultItem, SuggestionItem
+from backend.app.modules.search.schemas import (
+    SearchPostItem,
+    SearchResponse,
+    SearchResultItem,
+    SearchUserItem,
+    SuggestionItem,
+)
+
+
+def _escape_like(value: str) -> str:
+    """Escape SQL LIKE wildcards (%, _, \\) to prevent wildcard injection."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class SearchService:
@@ -41,48 +54,103 @@ class SearchService:
         query: str,
         viewer: Optional[Any] = None,
         ward_number: Optional[int] = None,
+        entity_type: Optional[str] = None,
         limit: int = 10,
     ) -> SearchResponse:
-        """Execute unified search across communities and events."""
+        """Execute unified search across communities, events, users, and posts."""
         clean_q = query.strip()
-        if not clean_q:
-            return SearchResponse(query=query, total=0, communities=[], events=[], items=[])
+        if len(clean_q) < 2:
+            return SearchResponse(query=clean_q, total=0, communities=[], events=[], users=[], posts=[], items=[])
 
-        pattern = f"%{clean_q.lower()}%"
+        escaped_q = _escape_like(clean_q.lower())
+        pattern = f"%{escaped_q}%"
+
+        visible_comms: List[CommunityResponse] = []
+        events: List[EventResponse] = []
+        users: List[SearchUserItem] = []
+        posts: List[SearchPostItem] = []
 
         # 1. Search Communities (filtering by visibility)
-        comm_stmt = select(Community).where(
-            or_(
-                func.lower(Community.name).like(pattern),
-                func.lower(Community.description).like(pattern),
+        if entity_type in (None, "community"):
+            comm_stmt = select(Community).where(
+                or_(
+                    func.lower(Community.name).like(pattern, escape="\\"),
+                    func.lower(Community.description).like(pattern, escape="\\"),
+                )
             )
-        )
-        if ward_number is not None:
-            comm_stmt = comm_stmt.where(Community.ward_number == ward_number)
+            if ward_number is not None:
+                comm_stmt = comm_stmt.where(Community.ward_number == ward_number)
 
-        comm_res = await self.db.execute(comm_stmt.limit(limit))
-        all_comms = comm_res.scalars().all()
+            comm_res = await self.db.execute(comm_stmt.order_by(Community.member_count.desc()).limit(limit))
+            all_comms = comm_res.scalars().all()
 
-        # Visibility filter using community service
-        visible_comms: List[CommunityResponse] = []
-        for c in all_comms:
-            if await self.community_service.can_view_community(c, viewer):
-                visible_comms.append(CommunityResponse.model_validate(c))
+            for c in all_comms:
+                if await self.community_service.can_view_community(c, viewer):
+                    visible_comms.append(CommunityResponse.model_validate(c))
 
         # 2. Search Events (published events only)
-        event_stmt = select(Event).where(
-            Event.status == EventStatus.PUBLISHED,
-            or_(
-                func.lower(Event.title).like(pattern),
-                func.lower(Event.description).like(pattern),
-                func.lower(Event.location).like(pattern),
-            ),
-        )
-        if ward_number is not None:
-            event_stmt = event_stmt.where(Event.ward_number == ward_number)
+        if entity_type in (None, "event"):
+            event_stmt = select(Event).where(
+                Event.status == EventStatus.PUBLISHED,
+                Event.visibility == EventVisibility.PUBLIC,
+                or_(
+                    func.lower(Event.title).like(pattern, escape="\\"),
+                    func.lower(Event.description).like(pattern, escape="\\"),
+                    func.lower(Event.location).like(pattern, escape="\\"),
+                ),
+            )
+            if ward_number is not None:
+                event_stmt = event_stmt.where(Event.ward_number == ward_number)
 
-        event_res = await self.db.execute(event_stmt.limit(limit))
-        events = [EventResponse.model_validate(e) for e in event_res.scalars().all()]
+            event_res = await self.db.execute(event_stmt.order_by(Event.starts_at.asc()).limit(limit))
+            events = [EventResponse.model_validate(e) for e in event_res.scalars().all()]
+
+        # 3. Search Users (active users only)
+        if entity_type in (None, "user"):
+            user_stmt = select(User).where(
+                User.is_active == True,
+                or_(
+                    func.lower(User.username).like(pattern, escape="\\"),
+                    func.lower(User.full_name).like(pattern, escape="\\"),
+                ),
+            )
+            if ward_number is not None:
+                user_stmt = user_stmt.where(User.ward_number == ward_number)
+
+            user_res = await self.db.execute(user_stmt.order_by(User.full_name.asc()).limit(limit))
+            for u in user_res.scalars().all():
+                users.append(
+                    SearchUserItem(
+                        id=u.id,
+                        username=u.username,
+                        full_name=u.full_name,
+                        avatar_url=u.avatar_url,
+                        ward_number=u.ward_number,
+                    )
+                )
+
+        # 4. Search Posts (published, non-deleted, visibility-enforced)
+        if entity_type in (None, "post"):
+            post_stmt = select(Post).where(
+                Post.status == PostStatus.PUBLISHED,
+                Post.is_deleted == False,
+                Post.visibility == PostVisibility.PUBLIC,
+                func.lower(Post.body).like(pattern, escape="\\"),
+            )
+            if ward_number is not None:
+                post_stmt = post_stmt.where(Post.ward_number == ward_number)
+
+            post_res = await self.db.execute(post_stmt.order_by(Post.created_at.desc()).limit(limit))
+            for p in post_res.scalars().all():
+                posts.append(
+                    SearchPostItem(
+                        id=p.id,
+                        body=p.body[:200],
+                        author_id=p.author_id,
+                        source_type=p.source_type.value if hasattr(p.source_type, "value") else str(p.source_type),
+                        ward_number=p.ward_number,
+                    )
+                )
 
         # 3. Format unified items
         items: List[SearchResultItem] = []
@@ -110,12 +178,38 @@ class SearchService:
                 )
             )
 
-        total = len(visible_comms) + len(events)
+        for u in users:
+            items.append(
+                SearchResultItem(
+                    id=u.id,
+                    type="user",
+                    title=u.full_name,
+                    description=f"@{u.username}",
+                    url_slug_or_id=u.username,
+                    ward_number=u.ward_number,
+                )
+            )
+
+        for p in posts:
+            items.append(
+                SearchResultItem(
+                    id=p.id,
+                    type="post",
+                    title=p.body[:60],
+                    description=p.body,
+                    url_slug_or_id=p.id,
+                    ward_number=p.ward_number,
+                )
+            )
+
+        total = len(visible_comms) + len(events) + len(users) + len(posts)
         return SearchResponse(
             query=clean_q,
             total=total,
             communities=visible_comms,
             events=events,
+            users=users,
+            posts=posts,
             items=items,
         )
 

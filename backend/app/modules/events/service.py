@@ -14,6 +14,7 @@ from backend.app.core.exceptions import (
 from backend.app.modules.events.models import Event, EventRSVP, EventStatus, EventVisibility, RSVPStatus
 from backend.app.modules.events.repository import EventRepository
 from backend.app.modules.events.schemas import (
+    AttendeeItem,
     EventCreate,
     EventResponse,
     EventUpdate,
@@ -71,6 +72,7 @@ class EventService:
             municipality=payload.municipality,
             online_link=payload.online_link,
             cover_image_url=payload.cover_image_url,
+            category=payload.category,
             capacity=payload.capacity,
             visibility=payload.visibility,
             status=payload.status,
@@ -137,6 +139,18 @@ class EventService:
             raise BadRequestException("Event end time must be after start time")
 
         event = await self.repo.update_event(event)
+
+        # Emit domain event for update
+        await event_bus.emit(
+            "event.updated",
+            {
+                "event_id": event.id,
+                "title": event.title,
+                "organizer_id": event.organizer_id,
+                "community_id": event.community_id,
+                "starts_at": event.starts_at.isoformat(),
+            },
+        )
         return EventResponse.model_validate(event)
 
     async def cancel_event(self, actor: Any, event_id: str, reason: Optional[str] = None) -> EventResponse:
@@ -187,14 +201,20 @@ class EventService:
         viewer: Optional[Any] = None,
         community_id: Optional[str] = None,
         ward_number: Optional[int] = None,
+        category: Optional[str] = None,
+        starts_after: Optional[datetime] = None,
+        starts_before: Optional[datetime] = None,
         upcoming_only: bool = True,
         limit: int = 20,
         offset: int = 0,
     ) -> List[EventResponse]:
-        """List events with optional upcoming, ward, or community filters."""
+        """List events with optional upcoming, ward, category, date range, or community filters."""
         events = await self.repo.list_events(
             community_id=community_id,
             ward_number=ward_number,
+            category=category,
+            starts_after=starts_after,
+            starts_before=starts_before,
             upcoming_only=upcoming_only,
             limit=limit,
             offset=offset,
@@ -309,9 +329,55 @@ class EventService:
                 return candidate
         return None
 
-    # -------------------------------------------------------------------------
-    # Attendance Check-In
-    # -------------------------------------------------------------------------
+    async def list_attendees(
+        self,
+        event_id: str,
+        viewer: Optional[Any] = None,
+    ) -> List[AttendeeItem]:
+        """List attendees for an event.
+        
+        Visibility:
+        - Organizer and staff can see all attendees including WAITLIST and check-in times.
+        - Non-organizers can only see attendees with status GOING.
+        """
+        event = await self._require_event(event_id)
+        viewer_id = str(getattr(viewer, "id", "")) if viewer else None
+        is_organizer = (viewer_id and event.organizer_id == viewer_id) or (viewer and self._check_is_staff_or_admin(viewer))
+
+        filter_status = None if is_organizer else RSVPStatus.GOING
+        rsvps = await self.repo.list_rsvps_by_event(event_id=event_id, status=filter_status)
+
+        # Batch load users
+        user_ids = [r.user_id for r in rsvps]
+        users_map = {}
+        if user_ids:
+            from backend.app.models.user import User
+            from sqlalchemy import select
+            stmt = select(User).where(User.id.in_(user_ids))
+            res = await self.db.execute(stmt)
+            users_map = {u.id: u for u in res.scalars().all()}
+
+        results = []
+        for r in rsvps:
+            u = users_map.get(r.user_id)
+            results.append(
+                AttendeeItem(
+                    user_id=r.user_id,
+                    username=u.username if u else None,
+                    full_name=u.full_name if u else None,
+                    avatar_url=u.avatar_url if u else None,
+                    status=r.status,
+                    checked_in=r.checked_in if is_organizer else False,
+                    checked_in_at=r.checked_in_at if is_organizer else None,
+                    created_at=r.created_at,
+                )
+            )
+        return results
+
+    async def list_rsvps(self, event_id: str, viewer: Optional[Any] = None) -> List[RSVPResponse]:
+        """List raw RSVP records for an event."""
+        rsvps = await self.repo.list_rsvps_by_event(event_id=event_id)
+        return [RSVPResponse.model_validate(r) for r in rsvps]
 
     async def check_in_attendee(self, actor: Any, event_id: str, target_user_id: str) -> RSVPResponse:
         """Check in an attendee at the event venue. Only organizer or staff can check in."""

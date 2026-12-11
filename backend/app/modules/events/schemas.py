@@ -17,6 +17,7 @@ class EventCreate(BaseModel):
     municipality: str = Field(default="Dhulikhel", max_length=100)
     online_link: Optional[str] = None
     cover_image_url: Optional[str] = None
+    category: Optional[str] = Field(default=None, max_length=50)
     capacity: Optional[int] = Field(default=None, ge=1)
     community_id: Optional[str] = None
     visibility: EventVisibility = EventVisibility.PUBLIC
@@ -34,6 +35,7 @@ class EventUpdate(BaseModel):
     municipality: Optional[str] = Field(default=None, max_length=100)
     online_link: Optional[str] = None
     cover_image_url: Optional[str] = None
+    category: Optional[str] = Field(default=None, max_length=50)
     capacity: Optional[int] = Field(default=None, ge=1)
     visibility: Optional[EventVisibility] = None
     status: Optional[EventStatus] = None
@@ -41,6 +43,19 @@ class EventUpdate(BaseModel):
 
 class RSVPCreate(BaseModel):
     status: RSVPStatus = RSVPStatus.GOING
+
+
+class AttendeeItem(BaseModel):
+    user_id: str
+    username: Optional[str] = None
+    full_name: Optional[str] = None
+    avatar_url: Optional[str] = None
+    status: RSVPStatus
+    checked_in: bool
+    checked_in_at: Optional[datetime] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CheckInRequest(BaseModel):
@@ -73,6 +88,7 @@ class EventResponse(BaseModel):
     municipality: str
     online_link: Optional[str] = None
     cover_image_url: Optional[str] = None
+    category: Optional[str] = None
     capacity: Optional[int] = None
     visibility: EventVisibility
     status: EventStatus

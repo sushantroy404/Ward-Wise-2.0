@@ -38,12 +38,15 @@ class EventRepository:
         self,
         community_id: Optional[str] = None,
         ward_number: Optional[int] = None,
+        category: Optional[str] = None,
+        starts_after: Optional[datetime] = None,
+        starts_before: Optional[datetime] = None,
         upcoming_only: bool = True,
         status: Optional[EventStatus] = EventStatus.PUBLISHED,
         limit: int = 20,
         offset: int = 0,
     ) -> Sequence[Event]:
-        """List events with optional upcoming, ward, or community filters."""
+        """List events with optional upcoming, ward, category, date range, or community filters."""
         stmt = select(Event)
         if status:
             stmt = stmt.where(Event.status == status)
@@ -51,6 +54,12 @@ class EventRepository:
             stmt = stmt.where(Event.community_id == community_id)
         if ward_number is not None:
             stmt = stmt.where(Event.ward_number == ward_number)
+        if category:
+            stmt = stmt.where(Event.category == category)
+        if starts_after:
+            stmt = stmt.where(Event.starts_at >= starts_after)
+        if starts_before:
+            stmt = stmt.where(Event.starts_at <= starts_before)
         if upcoming_only:
             now = datetime.now(timezone.utc)
             stmt = stmt.where(Event.ends_at >= now)
@@ -115,6 +124,19 @@ class EventRepository:
             )
         )
         await self.db.flush()
+
+    async def list_rsvps_by_event(
+        self,
+        event_id: str,
+        status: Optional[RSVPStatus] = None,
+    ) -> Sequence[EventRSVP]:
+        """List RSVPs for an event."""
+        stmt = select(EventRSVP).where(EventRSVP.event_id == event_id)
+        if status:
+            stmt = stmt.where(EventRSVP.status == status)
+        stmt = stmt.order_by(EventRSVP.created_at.asc())
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
 
     async def list_user_rsvps(self, user_id: str, event_ids: Sequence[str]) -> Sequence[EventRSVP]:
         """Batch lookup RSVPs for a user across a set of events."""

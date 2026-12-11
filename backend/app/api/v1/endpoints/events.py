@@ -1,5 +1,6 @@
 """Events and RSVPs API endpoints."""
 
+from datetime import datetime
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +9,7 @@ from backend.app.core.dependencies import get_current_user, get_current_user_opt
 from backend.app.db.session import get_db
 from backend.app.models.user import User
 from backend.app.modules.events.schemas import (
+    AttendeeItem,
     CheckInRequest,
     EventCreate,
     EventResponse,
@@ -36,18 +38,24 @@ async def create_event(
 async def list_events(
     community_id: Optional[str] = None,
     ward_number: Optional[int] = None,
+    category: Optional[str] = None,
+    starts_after: Optional[datetime] = None,
+    starts_before: Optional[datetime] = None,
     upcoming_only: bool = True,
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: Optional[User] = Depends(get_current_user_optional),
 ):
-    """List events with visibility filtering."""
+    """List events with visibility, category, ward, and date range filtering."""
     service = EventService(db)
     return await service.list_events(
         viewer=current_user,
         community_id=community_id,
         ward_number=ward_number,
+        category=category,
+        starts_after=starts_after,
+        starts_before=starts_before,
         upcoming_only=upcoming_only,
         limit=limit,
         offset=offset,
@@ -102,6 +110,17 @@ async def rsvp_event(
         event_id=event_id,
         payload=payload,
     )
+
+
+@router.get("/{event_id}/attendees", response_model=List[AttendeeItem])
+async def list_event_attendees(
+    event_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    """List attendees for an event (organizer sees all including waitlist; public sees GOING)."""
+    service = EventService(db)
+    return await service.list_attendees(event_id=event_id, viewer=current_user)
 
 
 @router.get("/{event_id}/rsvps", response_model=List[RSVPResponse])

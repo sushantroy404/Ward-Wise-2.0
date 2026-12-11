@@ -21,6 +21,25 @@ from backend.app.modules.notifications.schemas import (
 logger = logging.getLogger("wardwise.notifications")
 
 
+class NotificationChannelDispatcher:
+    """Interface for out-of-band delivery channels (push, email) via JobQueue."""
+
+    def __init__(self, job_queue: Optional[Any] = None) -> None:
+        self.job_queue = job_queue
+
+    async def dispatch_push(self, user_id: str, title: str, body: str, data: Optional[Dict[str, Any]] = None) -> None:
+        if self.job_queue:
+            await self.job_queue.enqueue("notifications.send_push", {"user_id": user_id, "title": title, "body": body, "data": data or {}})
+        else:
+            logger.debug(f"[Push Hook] Would send push to {user_id}: {title}")
+
+    async def dispatch_email(self, user_id: str, subject: str, body: str) -> None:
+        if self.job_queue:
+            await self.job_queue.enqueue("notifications.send_email", {"user_id": user_id, "subject": subject, "body": body})
+        else:
+            logger.debug(f"[Email Hook] Would send email to {user_id}: {subject}")
+
+
 class NotificationService:
     """Core domain service for user notifications and preference management."""
 
@@ -161,6 +180,8 @@ class NotificationEventSubscriber:
         self.bus.subscribe("community.joined", self.handle_community_joined)
         self.bus.subscribe("post.reaction", self.handle_post_reaction)
         self.bus.subscribe("post.comment", self.handle_post_comment)
+        self.bus.subscribe("post.mention", self.handle_post_mention)
+        self.bus.subscribe("notice.published", self.handle_notice_published)
 
     async def handle_event_rsvp(self, event_type: str, payload: Dict[str, Any]) -> None:
         """Notify organizer of new RSVP."""
@@ -300,3 +321,62 @@ class NotificationEventSubscriber:
                     group_key=f"post:{payload['post_id']}:comments",
                 )
             )
+            await db.commit()
+
+    async def handle_post_mention(self, event_type: str, payload: Dict[str, Any]) -> None:
+        """Notify mentioned user."""
+        mentioned_user_id = payload.get("mentioned_user_id")
+        actor_id = payload.get("actor_id")
+        if not mentioned_user_id or mentioned_user_id == actor_id:
+            return
+
+        async with self.session_factory() as db:
+            service = NotificationService(db)
+            await service.create_notification(
+                NotificationCreate(
+                    recipient_id=mentioned_user_id,
+                    type=NotificationType.POST_COMMENT,
+                    actor_id=actor_id,
+                    target_type="post",
+                    target_id=payload["post_id"],
+                    payload={"message": "You were mentioned in a post or comment."},
+                    group_key=f"post:{payload['post_id']}:mention:{mentioned_user_id}",
+                )
+            )
+            await db.commit()
+
+    async def handle_notice_published(self, event_type: str, payload: Dict[str, Any]) -> None:
+        """Notify citizens when a government notice is published."""
+        notice_id = payload.get("notice_id")
+        ward_number = payload.get("ward_number")
+        title = payload.get("title", "New Government Notice")
+        if not notice_id:
+            return
+
+        from backend.app.models.user import User
+        from sqlalchemy import select
+
+        async with self.session_factory() as db:
+            stmt = select(User.id).where(User.is_active == True)
+            if ward_number is not None:
+                stmt = stmt.where(User.ward_number == ward_number)
+            res = await db.execute(stmt.limit(500))
+            user_ids = [row[0] for row in res.all()]
+
+            service = NotificationService(db)
+            for uid in user_ids:
+                await service.create_notification(
+                    NotificationCreate(
+                        recipient_id=uid,
+                        type=NotificationType.GOVERNMENT_NOTICE,
+                        target_type="notice",
+                        target_id=notice_id,
+                        payload={
+                            "title": title,
+                            "ward_number": ward_number,
+                            "message": f"New Official Notice: {title}",
+                        },
+                        group_key=f"notice:{notice_id}",
+                    )
+                )
+            await db.commit()

@@ -59,6 +59,7 @@ class Event(BaseModel):
     municipality: Mapped[str] = mapped_column(String(100), default="Dhulikhel", nullable=False)
     online_link: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     cover_image_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    category: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, index=True)
     capacity: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     visibility: Mapped[EventVisibility] = mapped_column(
         SAEnum(EventVisibility, name="event_visibility", native_enum=False),
