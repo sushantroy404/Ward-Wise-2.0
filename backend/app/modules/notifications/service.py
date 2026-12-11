@@ -183,6 +183,9 @@ class NotificationEventSubscriber:
         self.bus.subscribe("post.mention", self.handle_post_mention)
         self.bus.subscribe("notice.published", self.handle_notice_published)
         self.bus.subscribe("notice.deadline_approaching", self.handle_notice_deadline_approaching)
+        self.bus.subscribe("grievance.draft_ready", self.handle_grievance_event)
+        self.bus.subscribe("grievance.exported", self.handle_grievance_event)
+        self.bus.subscribe("grievance.status_updated", self.handle_grievance_event)
 
     async def handle_event_rsvp(self, event_type: str, payload: Dict[str, Any]) -> None:
         """Notify organizer of new RSVP."""
@@ -416,4 +419,30 @@ class NotificationEventSubscriber:
                         group_key=f"notice:{notice_id}:deadline:{uid}",
                     )
                 )
+            await db.commit()
+
+
+    async def handle_grievance_event(self, event_type: str, payload: Dict[str, Any]) -> None:
+        """Notify grievance owner with IDs only (never include grievance text)."""
+        owner_id = payload.get("owner_id")
+        grievance_id = payload.get("grievance_id")
+        if not owner_id or not grievance_id:
+            return
+
+        async with self.session_factory() as db:
+            service = NotificationService(db)
+            await service.create_notification(
+                NotificationCreate(
+                    recipient_id=owner_id,
+                    type=NotificationType.SYSTEM_ALERT,
+                    target_type="grievance",
+                    target_id=grievance_id,
+                    payload={
+                        "grievance_id": grievance_id,
+                        "event": event_type,
+                        "status": payload.get("status", "updated"),
+                    },
+                    group_key=f"grievance:{grievance_id}:{event_type}",
+                )
+            )
             await db.commit()
