@@ -136,7 +136,7 @@ export const GovernmentNoticesPage: React.FC<GovernmentNoticesPageProps> = ({
   };
 
   return (
-    <main className="min-h-screen bg-light-surface text-light-on-surface py-6 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-light-surface text-light-on-surface py-6 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Navigation & Header */}
         <header className="space-y-4">
@@ -291,6 +291,6 @@ export const GovernmentNoticesPage: React.FC<GovernmentNoticesPageProps> = ({
           </p>
         </footer>
       </div>
-    </main>
+    </div>
   );
 };

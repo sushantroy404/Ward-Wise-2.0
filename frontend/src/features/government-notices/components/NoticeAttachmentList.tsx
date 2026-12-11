@@ -28,7 +28,7 @@ export const NoticeAttachmentList: React.FC<NoticeAttachmentListProps> = ({
     return {
       id: `att-${index + 1}`,
       name: isGazette
-        ? `Official_Gazette_Executive_Order_${referenceNumber.replace(/[\/\s]/g, '_')}.pdf`
+        ? `Official_Gazette_Executive_Order_${referenceNumber.replace(/[/\s]/g, '_')}.pdf`
         : `Technical_Annexure_Schedule_${index + 1}.pdf`,
       size: `${(1.2 + index * 0.7).toFixed(1)} MB`,
       fileType: 'PDF Document',
