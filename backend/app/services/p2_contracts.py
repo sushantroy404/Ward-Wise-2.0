@@ -95,6 +95,53 @@ def get_optional_user(
 
 
 # ---------------------------------------------------------------------------
+# TODO(contract: user_lookup v1)
+# Replace with: from app.services.users import UserLookupService, UserProfileDTO
+# ---------------------------------------------------------------------------
+@dataclass(slots=True)
+class UserSearchResultDTO:
+    id: str
+    name: str
+    avatar_url: str | None = None
+    ward_label: str | None = None
+    role: str = "citizen"
+
+
+class UserLookupProtocol(Protocol):
+    """Protocol for Person 1 user search/lookup contract."""
+
+    def search_users(self, query: str, *, limit: int = 10) -> list[UserSearchResultDTO]: ...
+
+
+class StubUserLookupService:
+    def __init__(self) -> None:
+        self._users: list[UserSearchResultDTO] = [
+            UserSearchResultDTO(id="u-ward-chair", name="Ward Chairperson Ram", ward_label="Ward 4", role="official"),
+            UserSearchResultDTO(id="u-civic-lead", name="Sita Sharma", ward_label="Ward 3", role="citizen"),
+        ]
+
+    def seed(self, users: list[UserSearchResultDTO]) -> None:
+        self._users = list(users)
+
+    def search_users(self, query: str, *, limit: int = 10) -> list[UserSearchResultDTO]:
+        q = query.strip().lower()
+        if not q:
+            return []
+        return [
+            u
+            for u in self._users
+            if q in u.name.lower() or (u.ward_label and q in u.ward_label.lower())
+        ][:limit]
+
+
+_stub_user_lookup = StubUserLookupService()
+
+
+def get_user_lookup_service() -> UserLookupProtocol:
+    return _stub_user_lookup
+
+
+# ---------------------------------------------------------------------------
 # TODO(contract: posts_interface v1)
 # Replace with: from app.services.posts import PostServiceProtocol, PostRecord
 # ---------------------------------------------------------------------------
@@ -228,6 +275,16 @@ class StubPostService:
             return self.list_community_posts(
                 source_id, viewer_id=viewer.id if viewer else None, limit=limit
             )
+        if source_type == "government_notice":
+            return [
+                p
+                for p in self._posts
+                if (
+                    p.category == "government_notice"
+                    or p.community_id == source_id
+                    or "government" in (p.category or "")
+                )
+            ][:limit]
         return []
 
     def create_community_post(

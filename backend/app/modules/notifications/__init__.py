@@ -1,0 +1,1 @@
+"""Notifications and preferences module."""

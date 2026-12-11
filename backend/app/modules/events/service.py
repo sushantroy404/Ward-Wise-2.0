@@ -144,7 +144,21 @@ class EventService:
             if hasattr(event, key) and key not in ("id", "created_at", "organizer_user_id"):
                 setattr(event, key, value)
 
-        return self.repo.update(event)
+        updated = self.repo.update(event)
+
+        if self.event_bus and hasattr(self.event_bus, "publish"):
+            self.event_bus.publish(
+                event_name="event.updated",
+                actor_id=user.id,
+                payload={
+                    "event_id": updated.id,
+                    "event_title": updated.title,
+                    "community_id": updated.community_id,
+                    "starts_at": updated.starts_at.isoformat() if updated.starts_at else None,
+                },
+            )
+
+        return updated
 
     def cancel_event(
         self,
@@ -260,9 +274,35 @@ class EventService:
                             "promoted_user_name": candidate.user_name,
                         },
                     )
+                    self.event_bus.publish(
+                        event_name="waitlist.promoted",
+                        actor_id=user.id,
+                        payload={
+                            "event_id": event.id,
+                            "event_title": event.title,
+                            "promoted_user_id": candidate.user_id,
+                            "promoted_user_name": candidate.user_name,
+                        },
+                    )
 
         # Recompute counts
         self.repo.recompute_and_save_counts(event)
+
+        # Emit rsvp.changed
+        if self.event_bus and hasattr(self.event_bus, "publish"):
+            self.event_bus.publish(
+                event_name="rsvp.changed",
+                actor_id=user.id,
+                payload={
+                    "event_id": event.id,
+                    "event_title": event.title,
+                    "user_id": user.id,
+                    "user_name": user.name,
+                    "status": user_rsvp.status,
+                    "waitlist_position": user_rsvp.waitlist_position,
+                },
+            )
+
         return user_rsvp, promoted_rsvp
 
     def check_in_attendance(
@@ -323,3 +363,177 @@ class EventService:
         offset: int = 0,
     ) -> Sequence[Event]:
         return self.repo.list_by_community(community_id, limit=limit, offset=offset)
+
+    def get_event_by_id_or_slug(
+        self,
+        event_id_or_slug: str,
+        viewer: AuthenticatedUser | None = None,
+    ) -> Event:
+        """Fetch event by primary key ID or unique slug, enforcing visibility checks."""
+        event = self.repo.get_by_id(event_id_or_slug)
+        if not event:
+            event = self.repo.get_by_slug(event_id_or_slug)
+        if not event:
+            raise KeyError(f"Event '{event_id_or_slug}' not found.")
+
+        if event.visibility == "private":
+            if not viewer:
+                raise PermissionError("Private event requires authentication.")
+            # Only organizer or admin/moderator (or community member) can see private event
+            if event.organizer_user_id != viewer.id and viewer.role not in ("admin", "moderator"):
+                # Check community membership if community_id present
+                if event.community_id:
+                    from app.modules.communities.repository import CommunityRepository
+                    comm_repo = CommunityRepository(self.session)
+                    membership = comm_repo.get_membership(event.community_id, viewer.id)
+                    if not membership or membership.status != "joined":
+                        raise PermissionError("Access restricted to community members.")
+                else:
+                    raise PermissionError("Access restricted to event organizer.")
+
+        return event
+
+    def list_events(
+        self,
+        *,
+        upcoming_only: bool = True,
+        starts_after: datetime | None = None,
+        starts_before: datetime | None = None,
+        ward_label: str | None = None,
+        province: str | None = None,
+        category: str | None = None,
+        community_id: str | None = None,
+        status: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+        viewer: AuthenticatedUser | None = None,
+    ) -> tuple[Sequence[Event], int]:
+        """List events with filtering, excluding private events from unauthorized viewers."""
+        events = self.repo.list_filtered(
+            upcoming_only=upcoming_only,
+            starts_after=starts_after,
+            starts_before=starts_before,
+            ward_label=ward_label,
+            province=province,
+            category=category,
+            community_id=community_id,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+        total = self.repo.count_filtered(
+            upcoming_only=upcoming_only,
+            starts_after=starts_after,
+            starts_before=starts_before,
+            ward_label=ward_label,
+            province=province,
+            category=category,
+            community_id=community_id,
+            status=status,
+        )
+
+        # Filter out private events if viewer unauthorized
+        visible_events: list[Event] = []
+        for e in events:
+            if e.visibility == "private":
+                if not viewer:
+                    continue
+                if e.organizer_user_id != viewer.id and viewer.role not in ("admin", "moderator"):
+                    if e.community_id:
+                        from app.modules.communities.repository import CommunityRepository
+                        comm_repo = CommunityRepository(self.session)
+                        mem = comm_repo.get_membership(e.community_id, viewer.id)
+                        if not mem or mem.status != "joined":
+                            continue
+                    else:
+                        continue
+            visible_events.append(e)
+
+        return visible_events, total
+
+    def list_attendees(
+        self,
+        event_id: str,
+        viewer: AuthenticatedUser | None = None,
+        status: str | None = None,
+    ) -> Sequence[EventRSVP]:
+        """Fetch attendees for an event. Organizers see full details, others see public attendees."""
+        event = self.get_event_by_id_or_slug(event_id, viewer=viewer)
+
+        rsvps = self.repo.list_rsvps_for_event(event.id, status=status)
+        is_organizer = (
+            viewer is not None
+            and (event.organizer_user_id == viewer.id or viewer.role in ("admin", "moderator"))
+        )
+
+        if is_organizer:
+            return rsvps
+
+        # Public visibility: only return going and interested attendees, mask waitlist details
+        return [r for r in rsvps if r.status in ("going", "interested")]
+
+    def send_reminder(
+        self,
+        event_id: str,
+        actor: AuthenticatedUser,
+    ) -> int:
+        """Trigger an event reminder due notification to all going attendees."""
+        event = self.repo.get_by_id(event_id)
+        if not event:
+            raise KeyError(f"Event '{event_id}' not found.")
+
+        if event.organizer_user_id != actor.id and actor.role not in ("admin", "moderator"):
+            raise PermissionError("Only the event organizer or an admin may trigger reminders.")
+
+        rsvps = self.repo.list_rsvps_for_event(event.id, status="going")
+        attendee_ids = [r.user_id for r in rsvps]
+
+        if self.event_bus and hasattr(self.event_bus, "publish"):
+            self.event_bus.publish(
+                event_name="reminder.due",
+                actor_id=actor.id,
+                payload={
+                    "event_id": event.id,
+                    "event_title": event.title,
+                    "starts_at": event.starts_at.isoformat() if event.starts_at else None,
+                    "location": event.location,
+                    "attendee_user_ids": attendee_ids,
+                },
+            )
+
+        return len(attendee_ids)
+
+    def announce_in_feed(
+        self,
+        event_id: str,
+        actor: AuthenticatedUser,
+    ) -> object:
+        """Publish event announcement into community feed using canonical PostService."""
+        event = self.repo.get_by_id(event_id)
+        if not event:
+            raise KeyError(f"Event '{event_id}' not found.")
+
+        if event.organizer_user_id != actor.id and actor.role not in ("admin", "moderator"):
+            raise PermissionError("Only the event organizer or an admin may announce in feed.")
+
+        if not event.community_id:
+            raise ValueError("Event is not associated with any community.")
+
+        feed_content = (
+            f"📅 Upcoming Event: {event.title}\n\n"
+            f"{event.description}\n\n"
+            f"📍 {event.location} | 🕒 {event.start_time}"
+        )
+
+        # Uses PostService with source_type='event'
+        # TODO(contract: posts_interface v1): Events announced in a community use PostService with source_type='event'
+        if self.post_service:
+            return self.post_service.create_post(
+                source_type="community",
+                source_id=event.community_id,
+                author=actor,
+                content=feed_content,
+                visibility=event.visibility,
+                location_label=event.location_label,
+            )
+        return None

@@ -58,6 +58,14 @@ class Community(Base):
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
     )
 
+    @property
+    def visibility(self) -> str:
+        return self.access_type
+
+    @visibility.setter
+    def visibility(self, val: str) -> None:
+        self.access_type = val
+
     memberships: Mapped[list[CommunityMembership]] = relationship(
         back_populates="community", cascade="all, delete-orphan"
     )

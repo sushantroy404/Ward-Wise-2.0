@@ -1,4 +1,4 @@
-"""Search and Suggestions Service for Communities, Events, and Posts.
+"""Search and Suggestions Service for Communities, Events, Users, and Posts.
 
 Owned by Person 2 (Communities & Engagement).
 
@@ -6,16 +6,16 @@ PostgreSQL Indexing & Optimization Strategy:
 --------------------------------------------
 1. Full-Text Search (tsvector + GIN):
    - Postgres `to_tsvector('english', ...)` provides stemmed lexeme matching.
-   - Recommended GIN index on Communities:
+   - GIN index on Communities:
        CREATE INDEX idx_communities_fts ON communities
        USING GIN (to_tsvector('english', coalesce(name, '') || ' ' || coalesce(description, '')));
-   - Recommended GIN index on Events:
+   - GIN index on Events:
        CREATE INDEX idx_events_fts ON ward_events
        USING GIN (to_tsvector('english', coalesce(title, '') || ' ' || coalesce(description, '') || ' ' || coalesce(location, '')));
 
 2. Trigram Matching (pg_trgm + GIN):
    - Used for typo-tolerant fuzzy suggestions and prefix autocomplete.
-   - Required extension:
+   - Extension:
        CREATE EXTENSION IF NOT EXISTS pg_trgm;
    - Trigram index on Communities name:
        CREATE INDEX idx_communities_name_trgm ON communities USING GIN (name gin_trgm_ops);
@@ -23,36 +23,62 @@ PostgreSQL Indexing & Optimization Strategy:
        CREATE INDEX idx_events_title_trgm ON ward_events USING GIN (title gin_trgm_ops);
 
 3. Cross-Domain Federation:
-   - Communities and Events are searched directly via SQLAlchemy with ILIKE/tsvector.
+   - Communities and Events are searched directly via SQLAlchemy with escaped ILIKE.
+   - Users are federated via Person 1's user lookup contract.
    - Posts are federated through Person 1's canonical PostService via `PostServiceProtocol.search_posts`.
 """
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from typing import Any, Sequence
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.modules.communities.models import Community
+from app.modules.communities.models import Community, CommunityMembership
 from app.modules.events.models import Event
 from app.services.p2_contracts import (
+    AuthenticatedUser,
     CanonicalPostDTO,
     PostServiceProtocol,
+    UserLookupProtocol,
+    UserSearchResultDTO,
     get_post_service,
+    get_user_lookup_service,
 )
 
 
+def normalize_query(query: str) -> str:
+    """Normalize input search string for English and Nepali Devanagari script.
+
+    - NFC normalization standardizes composite characters, halant/virama, and matras.
+    - Strips leading/trailing whitespace.
+    """
+    if not query:
+        return ""
+    normalized = unicodedata.normalize("NFC", query.strip())
+    return normalized
+
+
+def escape_sql_like(value: str) -> str:
+    """Escape special characters that alter SQL LIKE pattern matching."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class SearchService:
-    """Coordinates search queries and autocomplete suggestions across Communities, Events, and Posts."""
+    """Coordinates search queries and autocomplete suggestions across Communities, Events, Users, and Posts."""
 
     def __init__(
         self,
         session: Session,
         post_service: PostServiceProtocol | None = None,
+        user_lookup: UserLookupProtocol | None = None,
     ) -> None:
         self.session = session
         self.post_service = post_service or get_post_service()
+        self.user_lookup = user_lookup or get_user_lookup_service()
 
     def search_communities(
         self,
@@ -61,13 +87,14 @@ class SearchService:
         province: str | None = None,
         category: str | None = None,
         limit: int = 20,
+        viewer: AuthenticatedUser | None = None,
     ) -> Sequence[Community]:
-        """Search communities by name, slug, description, or topic."""
-        q = query.strip()
-        if not q:
+        """Search communities by name, slug, description, or location, with visibility filtering."""
+        q = normalize_query(query)
+        if len(q) < 2:
             return []
 
-        pattern = f"%{q}%"
+        pattern = f"%{escape_sql_like(q)}%"
         stmt = select(Community).where(
             or_(
                 Community.name.ilike(pattern),
@@ -77,13 +104,32 @@ class SearchService:
             )
         )
 
-        if province:
+        if province and province != "all":
             stmt = stmt.where(Community.province == province)
         if category and category != "all":
             stmt = stmt.where(Community.category == category)
 
-        stmt = stmt.order_by(Community.member_count.desc()).limit(limit)
-        return self.session.scalars(stmt).all()
+        raw_results = self.session.scalars(stmt.order_by(Community.member_count.desc()).limit(limit * 2)).all()
+
+        # Visibility filtering: private communities only visible to active members/admins
+        visible: list[Community] = []
+        for c in raw_results:
+            if c.visibility == "private":
+                if not viewer:
+                    continue
+                mem_stmt = select(CommunityMembership).where(
+                    CommunityMembership.community_id == c.id,
+                    CommunityMembership.user_id == viewer.id,
+                    CommunityMembership.status == "joined",
+                )
+                mem = self.session.scalar(mem_stmt)
+                if not mem and viewer.role not in ("admin", "moderator"):
+                    continue
+            visible.append(c)
+            if len(visible) >= limit:
+                break
+
+        return visible
 
     def search_events(
         self,
@@ -92,13 +138,14 @@ class SearchService:
         province: str | None = None,
         category: str | None = None,
         limit: int = 20,
+        viewer: AuthenticatedUser | None = None,
     ) -> Sequence[Event]:
-        """Search published events by title, description, location, or venue."""
-        q = query.strip()
-        if not q:
+        """Search published events by title, description, location, or venue, with visibility filtering."""
+        q = normalize_query(query)
+        if len(q) < 2:
             return []
 
-        pattern = f"%{q}%"
+        pattern = f"%{escape_sql_like(q)}%"
         stmt = select(Event).where(
             Event.status != "cancelled",
             or_(
@@ -110,30 +157,66 @@ class SearchService:
             ),
         )
 
-        if province:
+        if province and province != "all":
             stmt = stmt.where(Event.province == province)
         if category and category != "all":
             stmt = stmt.where(Event.category == category)
 
-        stmt = stmt.order_by(Event.starts_at.asc()).limit(limit)
-        return self.session.scalars(stmt).all()
+        raw_results = self.session.scalars(stmt.order_by(Event.starts_at.asc()).limit(limit * 2)).all()
+
+        # Visibility filtering
+        visible: list[Event] = []
+        for e in raw_results:
+            if e.visibility == "private":
+                if not viewer:
+                    continue
+                if e.organizer_user_id != viewer.id and viewer.role not in ("admin", "moderator"):
+                    if e.community_id:
+                        mem_stmt = select(CommunityMembership).where(
+                            CommunityMembership.community_id == e.community_id,
+                            CommunityMembership.user_id == viewer.id,
+                            CommunityMembership.status == "joined",
+                        )
+                        mem = self.session.scalar(mem_stmt)
+                        if not mem:
+                            continue
+                    else:
+                        continue
+            visible.append(e)
+            if len(visible) >= limit:
+                break
+
+        return visible
+
+    def search_users(
+        self,
+        query: str,
+        *,
+        limit: int = 10,
+    ) -> list[UserSearchResultDTO]:
+        """Search users via Person 1 user lookup contract."""
+        q = normalize_query(query)
+        if len(q) < 2 or not self.user_lookup:
+            return []
+        return self.user_lookup.search_users(q, limit=limit)
 
     def suggest(
         self,
         query: str,
         *,
         limit: int = 10,
+        viewer: AuthenticatedUser | None = None,
     ) -> list[dict[str, Any]]:
-        """Instant autocomplete suggestions across communities and events."""
-        q = query.strip()
-        if not q:
+        """Instant autocomplete suggestions across communities, events, and users."""
+        q = normalize_query(query)
+        if len(q) < 2:
             return []
 
         suggestions: list[dict[str, Any]] = []
-        half = max(1, limit // 2)
+        slot_per_domain = max(2, limit // 3)
 
         # 1. Community suggestions
-        comms = self.search_communities(q, limit=half)
+        comms = self.search_communities(q, limit=slot_per_domain, viewer=viewer)
         for c in comms:
             suggestions.append(
                 {
@@ -142,29 +225,43 @@ class SearchService:
                     "title": c.name,
                     "slug": c.slug,
                     "category": c.category,
-                    "subtitle": f"{c.member_count} members · {c.province or 'All Nepal'}",
+                    "subtitle": f"{c.member_count} members · {c.location_label}",
                     "url": f"/communities/{c.slug}",
                 }
             )
 
         # 2. Event suggestions
-        remaining = limit - len(suggestions)
-        if remaining > 0:
-            events = self.search_events(q, limit=remaining)
-            for e in events:
+        events = self.search_events(q, limit=slot_per_domain, viewer=viewer)
+        for e in events:
+            suggestions.append(
+                {
+                    "type": "event",
+                    "id": e.id,
+                    "title": e.title,
+                    "slug": e.slug,
+                    "category": e.category,
+                    "subtitle": f"📅 {e.date_iso} · {e.location_label}",
+                    "url": f"/events/{e.id}",
+                }
+            )
+
+        # 3. User suggestions
+        if len(suggestions) < limit and self.user_lookup:
+            users = self.search_users(q, limit=limit - len(suggestions))
+            for u in users:
                 suggestions.append(
                     {
-                        "type": "event",
-                        "id": e.id,
-                        "title": e.title,
-                        "slug": e.slug,
-                        "category": e.category,
-                        "subtitle": f"📅 {e.date_iso} · {e.location_label}",
-                        "url": f"/events/{e.id}",
+                        "type": "user",
+                        "id": u.id,
+                        "title": u.name,
+                        "slug": None,
+                        "category": u.role,
+                        "subtitle": f"{u.role.title()} · {u.ward_label or 'Citizen'}",
+                        "url": f"/profile/{u.id}",
                     }
                 )
 
-        return suggestions
+        return suggestions[:limit]
 
     def search_all(
         self,
@@ -173,29 +270,41 @@ class SearchService:
         province: str | None = None,
         category: str | None = None,
         limit_per_domain: int = 10,
+        viewer: AuthenticatedUser | None = None,
     ) -> dict[str, Any]:
-        """Unified cross-domain search across Communities, Events, and Canonical Posts."""
-        q = query.strip()
-        if not q:
-            return {"communities": [], "events": [], "posts": []}
+        """Unified cross-domain search across Communities, Events, Users, and Posts."""
+        q = normalize_query(query)
+        if len(q) < 2:
+            return {"communities": [], "events": [], "users": [], "posts": []}
 
         communities = self.search_communities(
-            q, province=province, category=category, limit=limit_per_domain
+            q,
+            province=province,
+            category=category,
+            limit=limit_per_domain,
+            viewer=viewer,
         )
         events = self.search_events(
-            q, province=province, category=category, limit=limit_per_domain
+            q,
+            province=province,
+            category=category,
+            limit=limit_per_domain,
+            viewer=viewer,
         )
+        users = self.search_users(q, limit=limit_per_domain)
 
-        # Post search via Person 1 canonical post service
-        # TODO(contract: posts_interface v1): PostService.search_posts hook
         posts: list[CanonicalPostDTO] = []
         if self.post_service:
             posts = self.post_service.search_posts(
-                q, province=province, category=category, limit=limit_per_domain
+                q,
+                province=province,
+                category=category,
+                limit=limit_per_domain,
             )
 
         return {
             "communities": communities,
             "events": events,
+            "users": users,
             "posts": posts,
         }

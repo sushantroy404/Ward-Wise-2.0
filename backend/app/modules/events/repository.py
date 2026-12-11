@@ -66,6 +66,93 @@ class EventRepository:
         stmt = stmt.order_by(Event.starts_at.asc(), Event.created_at.desc()).offset(offset).limit(limit)
         return self.session.scalars(stmt).all()
 
+    def list_filtered(
+        self,
+        *,
+        upcoming_only: bool = True,
+        starts_after: datetime | None = None,
+        starts_before: datetime | None = None,
+        ward_label: str | None = None,
+        province: str | None = None,
+        category: str | None = None,
+        community_id: str | None = None,
+        status: str | None = None,
+        visibility: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> Sequence[Event]:
+        stmt = select(Event)
+        now = datetime.now(timezone.utc)
+
+        if status:
+            stmt = stmt.where(Event.status == status)
+        elif upcoming_only:
+            stmt = stmt.where(Event.status != "cancelled", Event.ends_at >= now)
+
+        if starts_after:
+            stmt = stmt.where(Event.starts_at >= starts_after)
+        if starts_before:
+            stmt = stmt.where(Event.starts_at <= starts_before)
+        if province and province != "all":
+            stmt = stmt.where(Event.province == province)
+        if category and category != "all":
+            stmt = stmt.where(Event.category == category)
+        if community_id:
+            stmt = stmt.where(Event.community_id == community_id)
+        if visibility:
+            stmt = stmt.where(Event.visibility == visibility)
+        if ward_label:
+            stmt = stmt.where(
+                (Event.location_label.ilike(f"%{ward_label}%"))
+                | (Event.venue.ilike(f"%{ward_label}%"))
+                | (Event.location.ilike(f"%{ward_label}%"))
+            )
+
+        stmt = stmt.order_by(Event.starts_at.asc(), Event.created_at.desc()).offset(offset).limit(limit)
+        return self.session.scalars(stmt).all()
+
+    def count_filtered(
+        self,
+        *,
+        upcoming_only: bool = True,
+        starts_after: datetime | None = None,
+        starts_before: datetime | None = None,
+        ward_label: str | None = None,
+        province: str | None = None,
+        category: str | None = None,
+        community_id: str | None = None,
+        status: str | None = None,
+        visibility: str | None = None,
+    ) -> int:
+        stmt = select(func.count()).select_from(Event)
+        now = datetime.now(timezone.utc)
+
+        if status:
+            stmt = stmt.where(Event.status == status)
+        elif upcoming_only:
+            stmt = stmt.where(Event.status != "cancelled", Event.ends_at >= now)
+
+        if starts_after:
+            stmt = stmt.where(Event.starts_at >= starts_after)
+        if starts_before:
+            stmt = stmt.where(Event.starts_at <= starts_before)
+        if province and province != "all":
+            stmt = stmt.where(Event.province == province)
+        if category and category != "all":
+            stmt = stmt.where(Event.category == category)
+        if community_id:
+            stmt = stmt.where(Event.community_id == community_id)
+        if visibility:
+            stmt = stmt.where(Event.visibility == visibility)
+        if ward_label:
+            stmt = stmt.where(
+                (Event.location_label.ilike(f"%{ward_label}%"))
+                | (Event.venue.ilike(f"%{ward_label}%"))
+                | (Event.location.ilike(f"%{ward_label}%"))
+            )
+
+        return self.session.scalar(stmt) or 0
+
     def list_near_ward(
         self,
         ward_label: str,

@@ -1,7 +1,7 @@
 """Domain Event Bus contract and consumer subscription handlers for Notifications.
 
 Owned by Person 2 (Communities & Engagement).
-Translates system-wide domain events (from communities, events, civic notices)
+Translates system-wide domain events (from communities, events, posts, civic notices)
 into user-facing notifications.
 """
 
@@ -76,6 +76,10 @@ def setup_notification_event_handlers(
     TODO(contract: domain_events v1): Registered with Person 1's DomainEventBus.
     """
 
+    # -------------------------------------------------------------------------
+    # Event Handlers
+    # -------------------------------------------------------------------------
+
     def on_waitlist_promoted(evt: DomainEvent) -> None:
         promoted_user_id = evt.payload.get("promoted_user_id")
         event_id = evt.payload.get("event_id")
@@ -106,6 +110,8 @@ def setup_notification_event_handlers(
             return
 
         for recipient_id in attendees:
+            if recipient_id == evt.actor_id:
+                continue
             notification_service.create_notification(
                 recipient_id=recipient_id,
                 type="event",
@@ -120,6 +126,165 @@ def setup_notification_event_handlers(
                 payload=evt.payload,
             )
 
+    def on_event_updated(evt: DomainEvent) -> None:
+        event_id = evt.payload.get("event_id")
+        event_title = evt.payload.get("event_title", "an event")
+        attendees = evt.payload.get("attendee_user_ids", [])
+        if not event_id:
+            return
+
+        for recipient_id in attendees:
+            if recipient_id == evt.actor_id:
+                continue
+            notification_service.create_notification(
+                recipient_id=recipient_id,
+                type="event",
+                actor_id=evt.actor_id,
+                actor_name="Events",
+                target_type="event",
+                target_id=event_id,
+                message_prefix="Event Updated:",
+                actor_label="Notice",
+                message_middle=f"Details for '{event_title}' have been updated.",
+                target_to=f"/events/{event_id}",
+                payload=evt.payload,
+            )
+
+    def on_reminder_due(evt: DomainEvent) -> None:
+        event_id = evt.payload.get("event_id")
+        event_title = evt.payload.get("event_title", "an upcoming event")
+        attendees = evt.payload.get("attendee_user_ids", [])
+        if not event_id:
+            return
+
+        for recipient_id in attendees:
+            notification_service.create_notification(
+                recipient_id=recipient_id,
+                type="event",
+                actor_id=evt.actor_id,
+                actor_name="WardWise Reminder",
+                target_type="event",
+                target_id=event_id,
+                message_prefix="Reminder:",
+                actor_label="Reminder",
+                message_middle=f"Reminder: '{event_title}' is taking place soon!",
+                target_to=f"/events/{event_id}",
+                payload=evt.payload,
+            )
+
+    def on_rsvp_changed(evt: DomainEvent) -> None:
+        event_id = evt.payload.get("event_id")
+        event_title = evt.payload.get("event_title", "an event")
+        organizer_id = evt.payload.get("organizer_id")
+        user_name = evt.payload.get("user_name", "A citizen")
+        status = evt.payload.get("status", "going")
+        if not organizer_id or organizer_id == evt.actor_id:
+            return
+
+        notification_service.create_notification(
+            recipient_id=organizer_id,
+            type="event",
+            actor_id=evt.actor_id,
+            actor_name=user_name,
+            target_type="event",
+            target_id=event_id,
+            message_prefix="New RSVP:",
+            actor_label="Events",
+            message_middle=f"{user_name} is now '{status}' for '{event_title}'.",
+            target_to=f"/events/{event_id}",
+            payload=evt.payload,
+        )
+
+    # -------------------------------------------------------------------------
+    # Community Handlers
+    # -------------------------------------------------------------------------
+
+    def on_community_join_requested(evt: DomainEvent) -> None:
+        community_id = evt.payload.get("community_id")
+        community_name = evt.payload.get("community_name", "Community")
+        applicant_name = evt.payload.get("user_name", "A citizen")
+        admin_ids = evt.payload.get("admin_ids", [])
+
+        for admin_id in admin_ids:
+            notification_service.create_notification(
+                recipient_id=admin_id,
+                type="community",
+                actor_id=evt.actor_id,
+                actor_name=applicant_name,
+                target_type="community",
+                target_id=community_id,
+                message_prefix="Join Request:",
+                actor_label="Community",
+                message_middle=f"{applicant_name} requested to join '{community_name}'.",
+                target_to=f"/communities/{community_id}",
+                payload=evt.payload,
+            )
+
+    def on_community_join_approved(evt: DomainEvent) -> None:
+        community_id = evt.payload.get("community_id")
+        community_name = evt.payload.get("community_name", "Community")
+        recipient_id = evt.payload.get("candidate_user_id") or evt.payload.get("user_id")
+        if not recipient_id:
+            return
+
+        notification_service.create_notification(
+            recipient_id=recipient_id,
+            type="community",
+            actor_id=evt.actor_id,
+            actor_name=community_name,
+            target_type="community",
+            target_id=community_id,
+            message_prefix="Request Approved:",
+            actor_label="Community",
+            message_middle=f"Your request to join '{community_name}' has been approved!",
+            target_to=f"/communities/{community_id}",
+            payload=evt.payload,
+        )
+
+    def on_community_role_changed(evt: DomainEvent) -> None:
+        community_id = evt.payload.get("community_id")
+        community_name = evt.payload.get("community_name", "Community")
+        target_user_id = evt.payload.get("target_user_id") or evt.payload.get("user_id")
+        new_role = evt.payload.get("new_role", "member")
+        if not target_user_id:
+            return
+
+        notification_service.create_notification(
+            recipient_id=target_user_id,
+            type="community",
+            actor_id=evt.actor_id,
+            actor_name=community_name,
+            target_type="community",
+            target_id=community_id,
+            message_prefix="Role Changed:",
+            actor_label="Community",
+            message_middle=f"Your role in '{community_name}' has been changed to {new_role}.",
+            target_to=f"/communities/{community_id}",
+            payload=evt.payload,
+        )
+
+    def on_community_banned(evt: DomainEvent) -> None:
+        community_id = evt.payload.get("community_id")
+        community_name = evt.payload.get("community_name", "Community")
+        target_user_id = evt.payload.get("target_user_id") or evt.payload.get("user_id")
+        reason = evt.payload.get("reason", "Violation of community rules.")
+        if not target_user_id:
+            return
+
+        notification_service.create_notification(
+            recipient_id=target_user_id,
+            type="community",
+            actor_id=evt.actor_id,
+            actor_name=community_name,
+            target_type="community",
+            target_id=community_id,
+            message_prefix="Access Suspended:",
+            actor_label="Moderation",
+            message_middle=f"You have been banned from '{community_name}'. Reason: {reason}",
+            target_to="/communities",
+            payload=evt.payload,
+        )
+
     def on_community_announcement(evt: DomainEvent) -> None:
         community_id = evt.payload.get("community_id")
         community_name = evt.payload.get("community_name", "Community")
@@ -131,18 +296,106 @@ def setup_notification_event_handlers(
                 continue
             notification_service.create_notification(
                 recipient_id=recipient_id,
-                type="community",
+                type="announcement",
                 actor_id=evt.actor_id,
                 actor_name=community_name,
                 target_type="community",
                 target_id=community_id,
                 message_prefix="Announcement:",
                 actor_label="Community",
-                message_middle=f"New announcement in {community_name}: {title}",
-                target_to=f"/community/{community_id}",
+                message_middle=f"New announcement in '{community_name}': {title}",
+                target_to=f"/communities/{community_id}",
                 payload=evt.payload,
             )
 
+    # -------------------------------------------------------------------------
+    # Post Interactions (Comment / Reaction / Mention)
+    # -------------------------------------------------------------------------
+
+    def on_post_commented(evt: DomainEvent) -> None:
+        post_id = evt.payload.get("post_id")
+        author_id = evt.payload.get("post_author_id")
+        commenter_name = evt.payload.get("commenter_name", "Someone")
+        if not post_id or not author_id or author_id == evt.actor_id:
+            return
+
+        notification_service.create_notification(
+            recipient_id=author_id,
+            type="reply",
+            actor_id=evt.actor_id,
+            actor_name=commenter_name,
+            target_type="post",
+            target_id=post_id,
+            message_prefix="New Comment:",
+            actor_label="Post",
+            message_middle=f"{commenter_name} commented on your post.",
+            target_to=f"/post/{post_id}",
+            payload=evt.payload,
+        )
+
+    def on_post_reaction(evt: DomainEvent) -> None:
+        post_id = evt.payload.get("post_id")
+        author_id = evt.payload.get("post_author_id")
+        actor_name = evt.payload.get("actor_name", "Someone")
+        if not post_id or not author_id or author_id == evt.actor_id:
+            return
+
+        notification_service.create_notification(
+            recipient_id=author_id,
+            type="reaction",
+            actor_id=evt.actor_id,
+            actor_name=actor_name,
+            target_type="post",
+            target_id=post_id,
+            message_prefix="Reaction:",
+            actor_label="Social",
+            message_middle=f"{actor_name} reacted to your post.",
+            target_to=f"/post/{post_id}",
+            payload=evt.payload,
+            grouping_window_seconds=3600,
+        )
+
+    # -------------------------------------------------------------------------
+    # Civic Notice Handlers (from Person 3)
+    # -------------------------------------------------------------------------
+
+    def on_notice_published(evt: DomainEvent) -> None:
+        notice_id = evt.payload.get("notice_id")
+        title = evt.payload.get("title", "Official Notice")
+        recipients = evt.payload.get("recipient_user_ids", [])
+        issuer = evt.payload.get("issuer_name", "Ward Office")
+
+        for recipient_id in recipients:
+            notification_service.create_notification(
+                recipient_id=recipient_id,
+                type="civic",
+                actor_id=evt.actor_id,
+                actor_name=issuer,
+                target_type="notice",
+                target_id=notice_id,
+                message_prefix="Official Notice:",
+                actor_label="Ward Office",
+                message_middle=f"{issuer} issued a new civic notice: '{title}'.",
+                target_to=f"/notices/{notice_id}",
+                payload=evt.payload,
+            )
+
+    # -------------------------------------------------------------------------
+    # Register handlers with Event Bus
+    # -------------------------------------------------------------------------
     bus.subscribe("event.waitlist_promoted", on_waitlist_promoted)
+    bus.subscribe("waitlist.promoted", on_waitlist_promoted)
     bus.subscribe("event.cancelled", on_event_cancelled)
+    bus.subscribe("event.updated", on_event_updated)
+    bus.subscribe("reminder.due", on_reminder_due)
+    bus.subscribe("rsvp.changed", on_rsvp_changed)
+
+    bus.subscribe("community.join_requested", on_community_join_requested)
+    bus.subscribe("community.join_approved", on_community_join_approved)
+    bus.subscribe("community.role_changed", on_community_role_changed)
+    bus.subscribe("community.banned", on_community_banned)
     bus.subscribe("community.announcement", on_community_announcement)
+
+    bus.subscribe("post.commented", on_post_commented)
+    bus.subscribe("post.reaction", on_post_reaction)
+    bus.subscribe("notice.published", on_notice_published)
