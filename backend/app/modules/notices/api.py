@@ -460,3 +460,74 @@ async def archive_notice(
     notice.is_deleted = True
     await db.flush()
     return {"status": "archived", "notice_id": notice_id}
+
+
+@router.post("/{notice_id}/withdraw")
+async def withdraw_published_notice(
+    notice_id: str,
+    reason: str = "Withdrawn by publisher",
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Withdraw a published notice from the canonical feed while preserving audit history."""
+    from sqlalchemy import select
+    from backend.app.core.exceptions import ForbiddenException, NotFoundException
+    from backend.app.modules.notices.jobs import notice_document_auth_check
+    from backend.app.modules.notices.models import GovernmentNotice, NoticeAuditEvent
+    from backend.app.services.post_service import post_service
+
+    if not await notice_document_auth_check(current_user):
+        raise ForbiddenException("Not authorized to withdraw notices")
+
+    res = await db.execute(select(GovernmentNotice).where(GovernmentNotice.id == notice_id))
+    notice = res.scalar_one_or_none()
+    if not notice:
+        raise NotFoundException("Notice not found")
+
+    old_status = notice.status
+    notice.status = "withdrawn"
+    await post_service.withdraw_post_by_source(db, "government_notice", notice_id)
+
+    audit = NoticeAuditEvent(
+        notice_id=notice_id,
+        actor_id=current_user.id,
+        from_status=old_status,
+        to_status="withdrawn",
+        reason=reason,
+    )
+    db.add(audit)
+    await db.flush()
+    return {"status": "withdrawn", "notice_id": notice_id}
+
+
+@router.get("/{notice_id}/audit")
+async def get_notice_audit_log(
+    notice_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Read-only append-only audit log for a notice (admin/reviewer/publisher only; no delete)."""
+    from sqlalchemy import select
+    from backend.app.core.exceptions import ForbiddenException
+    from backend.app.modules.notices.jobs import notice_document_auth_check
+    from backend.app.modules.notices.models import NoticeAuditEvent
+
+    if not await notice_document_auth_check(current_user):
+        raise ForbiddenException("Not authorized to view notice audit logs")
+
+    res = await db.execute(
+        select(NoticeAuditEvent)
+        .where(NoticeAuditEvent.notice_id == notice_id)
+        .order_by(NoticeAuditEvent.created_at.asc())
+    )
+    return [
+        {
+            "id": a.id,
+            "from_status": a.from_status,
+            "to_status": a.to_status,
+            "actor_id": a.actor_id,
+            "reason": a.reason,
+            "created_at": a.created_at,
+        }
+        for a in res.scalars().all()
+    ]
