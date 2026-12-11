@@ -1,0 +1,284 @@
+# backend/app/modules/notices/api.py
+"""Government Notice Domain API Routers (DRAFT / UNREGISTERED).
+
+IMPORTANT:
+Per architecture contract, this router is exported as `router` from this module,
+but MUST REMAIN UNREGISTERED in backend.app.api.v1.api.py until Person 1
+performs central router integration in Phase 6 / Integration Support.
+"""
+
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, Query, UploadFile, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.core.background import background_jobs
+from backend.app.core.dependencies import get_current_user, require_role
+from backend.app.core.events import event_bus
+from backend.app.core.storage import StorageService
+from backend.app.db.session import get_db
+from backend.app.models.user import User, UserRole
+from backend.app.modules.notices.domain_schemas import NoticeMetadata
+from backend.app.modules.notices.models import NoticeAuditEvent
+from backend.app.modules.notices.schemas import (
+    GovernmentNoticeResponse,
+    NoticeDocumentUploadResponse,
+    NoticeExtractionStartResponse,
+    NoticeReviewRequest,
+    NoticeReviewResponse,
+)
+from backend.app.modules.notices.service import notice_service
+from backend.app.services.post_service import PostService
+
+router = APIRouter(prefix="/notices", tags=["Government Notices (Domain Service)"])
+
+storage_service = StorageService()
+post_service = PostService()
+
+
+def _dummy_ocr_task(document_id: str) -> None:
+    """Placeholder OCR task for background worker invocation."""
+    pass
+
+
+# ------------------------------------------------------------------------------
+# 1. Document Upload (notice_editor)
+# ------------------------------------------------------------------------------
+@router.post(
+    "/upload-document",
+    response_model=NoticeDocumentUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload scanned notice document",
+)
+async def upload_notice_document(
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    x_request_id: Optional[str] = Header(None),
+) -> NoticeDocumentUploadResponse:
+    doc = await notice_service.attach_document(
+        db=db,
+        file=file,
+        actor=current_user,
+        storage_service=storage_service,
+        request_id=x_request_id,
+    )
+    await db.commit()
+    return NoticeDocumentUploadResponse(
+        document_id=doc.id,
+        filename=doc.filename,
+        storage_path=doc.storage_path,
+        mime_type=doc.mime_type,
+        file_size_bytes=doc.file_size_bytes,
+        checksum_sha256=doc.checksum_sha256,
+        uploaded_at=doc.created_at,
+    )
+
+
+# ------------------------------------------------------------------------------
+# 2. Start Processing / OCR Job (notice_editor)
+# ------------------------------------------------------------------------------
+@router.post(
+    "/{document_id}/process-ocr",
+    response_model=NoticeExtractionStartResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Trigger asynchronous OCR processing on document",
+)
+async def process_ocr(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    x_request_id: Optional[str] = Header(None),
+) -> NoticeExtractionStartResponse:
+    doc = await notice_service.start_processing(
+        db=db,
+        document_id=document_id,
+        actor=current_user,
+        job_queue=background_jobs,
+        event_bus=event_bus,
+        background_tasks=background_tasks,
+        ocr_task_fn=_dummy_ocr_task,
+        request_id=x_request_id,
+    )
+    await db.commit()
+    return NoticeExtractionStartResponse(
+        job_id=f"job_{doc.id}",
+        document_id=doc.id,
+        status="processing",
+    )
+
+
+# ------------------------------------------------------------------------------
+# 3. Create Draft (notice_editor)
+# ------------------------------------------------------------------------------
+@router.post(
+    "/drafts",
+    status_code=status.HTTP_201_CREATED,
+    summary="Create working notice draft",
+)
+async def create_draft(
+    metadata: NoticeMetadata,
+    extraction_id: Optional[str] = Query(None),
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    x_request_id: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    draft = await notice_service.create_draft(
+        db=db,
+        actor=current_user,
+        metadata=metadata,
+        extraction_id=extraction_id,
+        request_id=x_request_id,
+    )
+    await db.commit()
+    return {
+        "id": draft.id,
+        "title_nepali": draft.title_nepali,
+        "status": draft.status,
+        "created_by_user_id": draft.created_by_user_id,
+    }
+
+
+# ------------------------------------------------------------------------------
+# 4. Submit for Review (notice_editor)
+# ------------------------------------------------------------------------------
+@router.post(
+    "/drafts/{draft_id}/submit-review",
+    status_code=status.HTTP_200_OK,
+    summary="Submit notice draft for editorial review",
+)
+async def submit_draft_for_review(
+    draft_id: str,
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    x_request_id: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    draft = await notice_service.submit_for_review(
+        db=db,
+        draft_id=draft_id,
+        actor=current_user,
+        event_bus=event_bus,
+        request_id=x_request_id,
+    )
+    await db.commit()
+    return {"id": draft.id, "status": draft.status}
+
+
+# ------------------------------------------------------------------------------
+# 5. Editorial Decision: Approve / Reject (notice_reviewer + Separation of Duties)
+# ------------------------------------------------------------------------------
+@router.post(
+    "/drafts/{draft_id}/decide",
+    response_model=NoticeReviewResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Review decision on staged notice draft",
+)
+async def review_draft_decision(
+    draft_id: str,
+    payload: NoticeReviewRequest,
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    x_request_id: Optional[str] = Header(None),
+) -> NoticeReviewResponse:
+    review = await notice_service.review_decision(
+        db=db,
+        draft_id=draft_id,
+        reviewer=current_user,
+        decision=payload.decision,
+        event_bus=event_bus,
+        notes=payload.feedback_notes,
+        request_id=x_request_id,
+    )
+    await db.commit()
+    return NoticeReviewResponse(
+        id=review.id,
+        draft_id=review.draft_id,
+        reviewer_user_id=review.reviewer_user_id,
+        decision=review.decision,
+        feedback_notes=review.feedback_notes,
+        reviewed_at=review.reviewed_at,
+    )
+
+
+# ------------------------------------------------------------------------------
+# 6. Publish (notice_publisher)
+# ------------------------------------------------------------------------------
+@router.post(
+    "/publish/{draft_id}",
+    response_model=GovernmentNoticeResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Publish approved notice to canonical feed (idempotent)",
+)
+async def publish_notice(
+    draft_id: str,
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    x_request_id: Optional[str] = Header(None),
+) -> GovernmentNoticeResponse:
+    notice = await notice_service.publish(
+        db=db,
+        draft_id=draft_id,
+        publisher=current_user,
+        post_service=post_service,
+        event_bus=event_bus,
+        request_id=x_request_id,
+    )
+    await db.commit()
+    return GovernmentNoticeResponse.model_validate(notice)
+
+
+# ------------------------------------------------------------------------------
+# 7. Archive (notice_publisher)
+# ------------------------------------------------------------------------------
+@router.post(
+    "/{notice_id}/archive",
+    response_model=GovernmentNoticeResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Archive an active published notice",
+)
+async def archive_notice(
+    notice_id: str,
+    reason: Optional[str] = Query(None),
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    x_request_id: Optional[str] = Header(None),
+) -> GovernmentNoticeResponse:
+    notice = await notice_service.archive(
+        db=db,
+        notice_id=notice_id,
+        actor=current_user,
+        reason=reason,
+        request_id=x_request_id,
+    )
+    await db.commit()
+    return GovernmentNoticeResponse.model_validate(notice)
+
+
+# ------------------------------------------------------------------------------
+# 8. Audit Trail Query
+# ------------------------------------------------------------------------------
+@router.get(
+    "/{notice_id}/audit-trail",
+    status_code=status.HTTP_200_OK,
+    summary="Retrieve audit trail for a notice",
+)
+async def get_notice_audit_trail(
+    notice_id: str,
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> List[Dict[str, Any]]:
+    trail = await notice_service.get_audit_trail(db=db, notice_id=notice_id)
+    return [
+        {
+            "id": a.id,
+            "notice_id": a.notice_id,
+            "actor_id": a.actor_id,
+            "from_status": a.from_status,
+            "to_status": a.to_status,
+            "reason": a.reason,
+            "request_id": a.request_id,
+            "extra_metadata": a.extra_metadata,
+            "timestamp": a.timestamp,
+        }
+        for a in trail
+    ]

@@ -140,8 +140,21 @@ class PublicationRecord(BaseModel):
     channels_dispatched: Mapped[list] = mapped_column(JSON, default=list, nullable=False)  # feed, push, sms
 
 
+class NoticeAuditEvent(BaseModel):
+    """Audit event tracking every notice status transition and administrative action."""
+    __tablename__ = "notice_audit_events"
+
+    notice_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    actor_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    from_status: Mapped[str] = mapped_column(String(50), nullable=False)
+    to_status: Mapped[str] = mapped_column(String(50), nullable=False)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    request_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    extra_metadata: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+
+
 class HelloSarkarGrievance(BaseModel, SoftDeleteMixin):
-    """Citizen grievance entity with Hello Sarkar bridge integration."""
     __tablename__ = "hello_sarkar_grievances"
 
     citizen_user_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)

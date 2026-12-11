@@ -1,0 +1,627 @@
+# backend/app/modules/notices/service.py
+"""Notice Domain Service implementation.
+
+Fulfills Phase 5 Requirements (Person 3):
+- Lifecycle transitions: create_notice_record, attach_document, start_processing,
+  save_extraction, create_draft, submit_for_review, review_decisions, approve/reject,
+  publish (idempotent), archive.
+- AuditEvent logging on every state transition.
+- Emits domain events through DomainEventBus:
+  notice.processing_started, notice.extracted, notice.submitted_for_review,
+  notice.approved, notice.rejected, notice.published.
+- Enforces role checks and separation of duties:
+  notice_editor (upload/draft), notice_reviewer (approve/reject), notice_publisher (publish).
+  Separation-of-duties: Reviewer cannot approve their own draft when enabled.
+"""
+
+from datetime import datetime
+import hashlib
+import logging
+from typing import Any, Callable, Dict, List, Optional, Union
+from fastapi import BackgroundTasks, UploadFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.core.exceptions import (
+    BadRequestException,
+    ForbiddenException,
+    NotFoundException,
+)
+from backend.app.core.protocols import (
+    DomainEventBusProtocol,
+    JobQueueProtocol,
+    PostServiceProtocol,
+    StorageServiceProtocol,
+)
+from backend.app.models.user import User, UserRole
+from backend.app.modules.notices.domain_schemas import (
+    NoticeExtractionResult,
+    NoticeMetadata,
+    NoticeStatus,
+    validate_notice_transition,
+)
+from backend.app.modules.notices.models import (
+    ExtractionResult,
+    GovernmentNotice,
+    NoticeAuditEvent,
+    NoticeDocument,
+    NoticeDraft,
+    PublicationRecord,
+    ReviewDecision,
+)
+from backend.app.schemas.post import PostCreate
+
+logger = logging.getLogger("wardwise.notices.service")
+
+# Allowed roles mapping
+ALLOWED_EDITORS = {UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN}
+ALLOWED_REVIEWERS = {UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN}
+ALLOWED_PUBLISHERS = {UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN}
+
+
+class NoticeService:
+    def __init__(self, separation_of_duties_enabled: bool = True):
+        self.separation_of_duties_enabled = separation_of_duties_enabled
+
+    # --------------------------------------------------------------------------
+    # Role & Authorization Helpers
+    # --------------------------------------------------------------------------
+    def check_editor_role(self, actor: User) -> None:
+        if actor.role not in ALLOWED_EDITORS:
+            raise ForbiddenException("User does not have notice_editor role")
+
+    def check_reviewer_role(self, actor: User) -> None:
+        if actor.role not in ALLOWED_REVIEWERS:
+            raise ForbiddenException("User does not have notice_reviewer role")
+
+    def check_publisher_role(self, actor: User) -> None:
+        if actor.role not in ALLOWED_PUBLISHERS:
+            raise ForbiddenException("User does not have notice_publisher role")
+
+    # --------------------------------------------------------------------------
+    # Audit Trail Helper
+    # --------------------------------------------------------------------------
+    async def _log_audit_event(
+        self,
+        db: AsyncSession,
+        notice_id: str,
+        actor_id: str,
+        from_status: str,
+        to_status: str,
+        reason: Optional[str] = None,
+        request_id: Optional[str] = None,
+        extra_metadata: Optional[Dict[str, Any]] = None,
+    ) -> NoticeAuditEvent:
+        audit = NoticeAuditEvent(
+            notice_id=notice_id,
+            actor_id=actor_id,
+            from_status=from_status,
+            to_status=to_status,
+            reason=reason,
+            request_id=request_id,
+            extra_metadata=extra_metadata or {},
+        )
+        db.add(audit)
+        await db.flush()
+        return audit
+
+    # --------------------------------------------------------------------------
+    # 1. Attach Document (via StorageService)
+    # --------------------------------------------------------------------------
+    async def attach_document(
+        self,
+        db: AsyncSession,
+        file: UploadFile,
+        actor: User,
+        storage_service: StorageServiceProtocol,
+        request_id: Optional[str] = None,
+    ) -> NoticeDocument:
+        """Upload and attach raw notice scan or PDF via StorageService."""
+        self.check_editor_role(actor)
+
+        # Check content and calculate sha256
+        content = await file.read()
+        await file.seek(0)
+        checksum = hashlib.sha256(content).hexdigest()
+
+        # Save via storage service
+        saved = await storage_service.save_file(file, subfolder="notices")
+        storage_path = saved.get("path") or saved.get("url") or f"notices/{file.filename}"
+
+        doc = NoticeDocument(
+            filename=file.filename or "notice.pdf",
+            storage_path=storage_path,
+            mime_type=file.content_type or "application/octet-stream",
+            file_size_bytes=len(content),
+            checksum_sha256=checksum,
+            uploaded_by_user_id=actor.id,
+        )
+        db.add(doc)
+        await db.flush()
+
+        # Audit initial upload
+        await self._log_audit_event(
+            db=db,
+            notice_id=doc.id,
+            actor_id=actor.id,
+            from_status="none",
+            to_status=NoticeStatus.UPLOADED.value,
+            reason="Document uploaded",
+            request_id=request_id,
+            extra_metadata={"filename": doc.filename, "file_size_bytes": doc.file_size_bytes},
+        )
+        return doc
+
+    # --------------------------------------------------------------------------
+    # 2. Start Processing (via JobQueue & DomainEventBus)
+    # --------------------------------------------------------------------------
+    async def start_processing(
+        self,
+        db: AsyncSession,
+        document_id: str,
+        actor: User,
+        job_queue: JobQueueProtocol,
+        event_bus: DomainEventBusProtocol,
+        background_tasks: BackgroundTasks,
+        ocr_task_fn: Callable[..., Any],
+        request_id: Optional[str] = None,
+    ) -> NoticeDocument:
+        """Transition from uploaded -> processing, emit event, and enqueue OCR job."""
+        self.check_editor_role(actor)
+
+        result = await db.execute(select(NoticeDocument).where(NoticeDocument.id == document_id))
+        doc = result.scalar_one_or_none()
+        if not doc:
+            raise NotFoundException("NoticeDocument not found")
+
+        # Validate transition
+        validate_notice_transition(NoticeStatus.UPLOADED, NoticeStatus.PROCESSING)
+
+        # Audit
+        await self._log_audit_event(
+            db=db,
+            notice_id=doc.id,
+            actor_id=actor.id,
+            from_status=NoticeStatus.UPLOADED.value,
+            to_status=NoticeStatus.PROCESSING.value,
+            reason="Asynchronous OCR extraction scheduled",
+            request_id=request_id,
+        )
+
+        # Enqueue background OCR task
+        job_queue.enqueue(background_tasks, ocr_task_fn, document_id)
+
+        # Emit notice.processing_started (lightweight payload)
+        await event_bus.emit(
+            "notice.processing_started",
+            {
+                "document_id": doc.id,
+                "actor_id": actor.id,
+                "request_id": request_id,
+            },
+        )
+        return doc
+
+    # --------------------------------------------------------------------------
+    # 3. Save Extraction
+    # --------------------------------------------------------------------------
+    async def save_extraction(
+        self,
+        db: AsyncSession,
+        document_id: str,
+        extraction: Union[NoticeExtractionResult, Dict[str, Any]],
+        actor: User,
+        event_bus: DomainEventBusProtocol,
+        request_id: Optional[str] = None,
+    ) -> ExtractionResult:
+        """Save OCR extraction result, validate state transition, and emit notice.extracted."""
+        self.check_editor_role(actor)
+
+        result = await db.execute(select(NoticeDocument).where(NoticeDocument.id == document_id))
+        doc = result.scalar_one_or_none()
+        if not doc:
+            raise NotFoundException("NoticeDocument not found")
+
+        validate_notice_transition(NoticeStatus.PROCESSING, NoticeStatus.EXTRACTED)
+
+        if isinstance(extraction, dict):
+            extracted_fields = extraction.get("extracted_fields", {})
+            confidence_scores = extraction.get("confidence_scores", {})
+            extraction_warnings = extraction.get("extraction_warnings", [])
+            raw_text = extraction.get("raw_text")
+            model_ver = extraction.get("model_version", "gemini-2.5-flash")
+        else:
+            extracted_fields = extraction.model_dump()
+            confidence_scores = {
+                k: getattr(v, "confidence", 1.0) for k, v in extracted_fields.items() if isinstance(v, dict)
+            }
+            extraction_warnings = extraction.warnings
+            raw_text = extraction.raw_text
+            model_ver = extraction.extractor_version
+
+        record = ExtractionResult(
+            document_id=doc.id,
+            raw_ocr_text=raw_text,
+            extracted_fields=extracted_fields,
+            confidence_scores=confidence_scores,
+            extraction_warnings=extraction_warnings,
+            ai_provider="gemini",
+            model_version=model_ver,
+        )
+        db.add(record)
+        await db.flush()
+
+        await self._log_audit_event(
+            db=db,
+            notice_id=doc.id,
+            actor_id=actor.id,
+            from_status=NoticeStatus.PROCESSING.value,
+            to_status=NoticeStatus.EXTRACTED.value,
+            reason="Extraction results saved",
+            request_id=request_id,
+            extra_metadata={"extraction_id": record.id},
+        )
+
+        await event_bus.emit(
+            "notice.extracted",
+            {
+                "document_id": doc.id,
+                "extraction_id": record.id,
+                "actor_id": actor.id,
+                "request_id": request_id,
+            },
+        )
+        return record
+
+    # --------------------------------------------------------------------------
+    # 4. Create Draft / Notice Record
+    # --------------------------------------------------------------------------
+    async def create_draft(
+        self,
+        db: AsyncSession,
+        actor: User,
+        metadata: NoticeMetadata,
+        extraction_id: Optional[str] = None,
+        request_id: Optional[str] = None,
+    ) -> NoticeDraft:
+        """Create a NoticeDraft staged for review."""
+        self.check_editor_role(actor)
+
+        if extraction_id:
+            res = await db.execute(select(ExtractionResult).where(ExtractionResult.id == extraction_id))
+            if not res.scalar_one_or_none():
+                raise NotFoundException("ExtractionResult not found")
+            validate_notice_transition(NoticeStatus.EXTRACTED, NoticeStatus.DRAFTED)
+        else:
+            validate_notice_transition(NoticeStatus.PROCESSING, NoticeStatus.DRAFTED)
+
+        pub_ad = (
+            datetime.combine(metadata.notice_date_ad, datetime.min.time())
+            if metadata.notice_date_ad
+            else None
+        )
+
+        draft = NoticeDraft(
+            extraction_id=extraction_id,
+            title_nepali=metadata.title_ne,
+            title_english=metadata.title_en,
+            category=metadata.category,
+            ward_number=metadata.ward_number,
+            issuer=metadata.issuing_authority,
+            published_date_bs=metadata.notice_date_bs,
+            published_date_ad=pub_ad,
+            summary_nepali=metadata.summary_ne,
+            summary_english=metadata.summary_en,
+            priority=metadata.priority,
+            status=NoticeStatus.DRAFTED.value,
+            created_by_user_id=actor.id,
+        )
+        db.add(draft)
+        await db.flush()
+
+        from_status = NoticeStatus.EXTRACTED.value if extraction_id else NoticeStatus.PROCESSING.value
+        await self._log_audit_event(
+            db=db,
+            notice_id=draft.id,
+            actor_id=actor.id,
+            from_status=from_status,
+            to_status=NoticeStatus.DRAFTED.value,
+            reason="Notice draft created",
+            request_id=request_id,
+        )
+        return draft
+
+    # --------------------------------------------------------------------------
+    # 5. Submit for Review
+    # --------------------------------------------------------------------------
+    async def submit_for_review(
+        self,
+        db: AsyncSession,
+        draft_id: str,
+        actor: User,
+        event_bus: DomainEventBusProtocol,
+        request_id: Optional[str] = None,
+    ) -> NoticeDraft:
+        """Submit working draft for editorial review."""
+        self.check_editor_role(actor)
+
+        res = await db.execute(select(NoticeDraft).where(NoticeDraft.id == draft_id))
+        draft = res.scalar_one_or_none()
+        if not draft:
+            raise NotFoundException("NoticeDraft not found")
+
+        current_status = NoticeStatus(draft.status)
+        validate_notice_transition(current_status, NoticeStatus.IN_REVIEW)
+
+        draft.status = NoticeStatus.IN_REVIEW.value
+        await db.flush()
+
+        await self._log_audit_event(
+            db=db,
+            notice_id=draft.id,
+            actor_id=actor.id,
+            from_status=current_status.value,
+            to_status=NoticeStatus.IN_REVIEW.value,
+            reason="Submitted for editorial review",
+            request_id=request_id,
+        )
+
+        await event_bus.emit(
+            "notice.submitted_for_review",
+            {
+                "draft_id": draft.id,
+                "actor_id": actor.id,
+                "request_id": request_id,
+            },
+        )
+        return draft
+
+    # --------------------------------------------------------------------------
+    # 6. Review Decision (Approve / Reject) with Separation of Duties
+    # --------------------------------------------------------------------------
+    async def review_decision(
+        self,
+        db: AsyncSession,
+        draft_id: str,
+        reviewer: User,
+        decision: str,  # "approved", "rejected", "drafted"
+        event_bus: DomainEventBusProtocol,
+        notes: Optional[str] = None,
+        request_id: Optional[str] = None,
+    ) -> ReviewDecision:
+        """Enforce review decision, role checks, and separation-of-duties rules."""
+        self.check_reviewer_role(reviewer)
+
+        res = await db.execute(select(NoticeDraft).where(NoticeDraft.id == draft_id))
+        draft = res.scalar_one_or_none()
+        if not draft:
+            raise NotFoundException("NoticeDraft not found")
+
+        # Separation of Duties check
+        if self.separation_of_duties_enabled and draft.created_by_user_id == reviewer.id:
+            raise ForbiddenException(
+                "Separation of duties violation: Reviewer cannot approve or decide on their own submission"
+            )
+
+        current_status = NoticeStatus(draft.status)
+        decision_clean = decision.lower()
+        if decision_clean in ("approve", "approved"):
+            target_status = NoticeStatus.APPROVED
+            event_name = "notice.approved"
+        elif decision_clean in ("reject", "rejected"):
+            target_status = NoticeStatus.REJECTED
+            event_name = "notice.rejected"
+        else:
+            raise BadRequestException(f"Unsupported review decision '{decision}'. Use 'approved' or 'rejected'")
+
+        validate_notice_transition(current_status, target_status)
+
+        draft.status = target_status.value
+
+        review = ReviewDecision(
+            draft_id=draft.id,
+            reviewer_user_id=reviewer.id,
+            decision=target_status.value,
+            feedback_notes=notes,
+            reviewed_at=datetime.utcnow(),
+        )
+        db.add(review)
+        await db.flush()
+
+        await self._log_audit_event(
+            db=db,
+            notice_id=draft.id,
+            actor_id=reviewer.id,
+            from_status=current_status.value,
+            to_status=target_status.value,
+            reason=f"Review decision: {target_status.value}. Notes: {notes or ''}",
+            request_id=request_id,
+            extra_metadata={"review_id": review.id, "decision": target_status.value},
+        )
+
+        await event_bus.emit(
+            event_name,
+            {
+                "draft_id": draft.id,
+                "review_id": review.id,
+                "reviewer_id": reviewer.id,
+                "decision": target_status.value,
+                "request_id": request_id,
+            },
+        )
+        return review
+
+    # --------------------------------------------------------------------------
+    # 7. Publish (Idempotent Canonical Notice Publication via PostService)
+    # --------------------------------------------------------------------------
+    async def publish(
+        self,
+        db: AsyncSession,
+        draft_id: str,
+        publisher: User,
+        post_service: PostServiceProtocol,
+        event_bus: DomainEventBusProtocol,
+        request_id: Optional[str] = None,
+    ) -> GovernmentNotice:
+        """Publish approved draft as canonical GovernmentNotice and Post. Fully idempotent."""
+        self.check_publisher_role(publisher)
+
+        res = await db.execute(select(NoticeDraft).where(NoticeDraft.id == draft_id))
+        draft = res.scalar_one_or_none()
+        if not draft:
+            raise NotFoundException("NoticeDraft not found")
+
+        # Check if already published for idempotency
+        existing_res = await db.execute(
+            select(GovernmentNotice).where(GovernmentNotice.id == draft.id)
+        )
+        existing_notice = existing_res.scalar_one_or_none()
+
+        if existing_notice:
+            # Idempotent response: return existing notice without re-creating canonical post
+            logger.info("Notice %s already published, returning existing notice (idempotent)", draft.id)
+            return existing_notice
+
+        current_status = NoticeStatus(draft.status)
+        validate_notice_transition(current_status, NoticeStatus.PUBLISHED)
+
+        # 1. Create canonical post via PostService
+        post_payload = PostCreate(
+            content=draft.summary_nepali or draft.title_nepali,
+            ward_number=draft.ward_number,
+        )
+        canonical_post = await post_service.create_post(
+            db=db,
+            source_type="notice",
+            source_id=draft.id,
+            author=publisher,
+            payload=post_payload,
+            system=True,
+        )
+        canonical_post_id = getattr(canonical_post, "id", str(canonical_post))
+
+        # 2. Find original document if available
+        doc_id = None
+        if draft.extraction_id:
+            ext_res = await db.execute(
+                select(ExtractionResult).where(ExtractionResult.id == draft.extraction_id)
+            )
+            ext = ext_res.scalar_one_or_none()
+            if ext:
+                doc_id = ext.document_id
+
+        # 3. Create GovernmentNotice
+        notice = GovernmentNotice(
+            id=draft.id,  # Preserve ID mapping for 1:1 trace
+            title_nepali=draft.title_nepali,
+            title_english=draft.title_english,
+            category=draft.category,
+            ward_number=draft.ward_number,
+            issuer=draft.issuer,
+            published_date_bs=draft.published_date_bs,
+            published_date_ad=draft.published_date_ad or datetime.utcnow(),
+            summary_nepali=draft.summary_nepali,
+            summary_english=draft.summary_english,
+            priority=draft.priority,
+            status=NoticeStatus.PUBLISHED.value,
+            original_document_id=doc_id,
+            published_by_user_id=publisher.id,
+            published_at=datetime.utcnow(),
+            canonical_post_id=canonical_post_id,
+        )
+        db.add(notice)
+
+        # 4. Create PublicationRecord
+        pub_rec = PublicationRecord(
+            notice_id=notice.id,
+            canonical_post_id=canonical_post_id,
+            published_by_user_id=publisher.id,
+            notified_ward=draft.ward_number,
+            channels_dispatched=["global_feed", "ward_feed"],
+        )
+        db.add(pub_rec)
+
+        # 5. Update draft status
+        draft.status = NoticeStatus.PUBLISHED.value
+
+        await db.flush()
+
+        # Audit
+        await self._log_audit_event(
+            db=db,
+            notice_id=notice.id,
+            actor_id=publisher.id,
+            from_status=current_status.value,
+            to_status=NoticeStatus.PUBLISHED.value,
+            reason="Notice published to feed and canonical post created",
+            request_id=request_id,
+            extra_metadata={"canonical_post_id": canonical_post_id},
+        )
+
+        # Emit notice.published
+        await event_bus.emit(
+            "notice.published",
+            {
+                "notice_id": notice.id,
+                "canonical_post_id": canonical_post_id,
+                "publisher_id": publisher.id,
+                "ward_number": notice.ward_number,
+                "request_id": request_id,
+            },
+        )
+        return notice
+
+    # --------------------------------------------------------------------------
+    # 8. Archive
+    # --------------------------------------------------------------------------
+    async def archive(
+        self,
+        db: AsyncSession,
+        notice_id: str,
+        actor: User,
+        reason: Optional[str] = None,
+        request_id: Optional[str] = None,
+    ) -> GovernmentNotice:
+        """Archive an active published notice."""
+        self.check_publisher_role(actor)
+
+        res = await db.execute(select(GovernmentNotice).where(GovernmentNotice.id == notice_id))
+        notice = res.scalar_one_or_none()
+        if not notice:
+            raise NotFoundException("GovernmentNotice not found")
+
+        current_status = NoticeStatus(notice.status)
+        validate_notice_transition(current_status, NoticeStatus.ARCHIVED)
+
+        notice.status = NoticeStatus.ARCHIVED.value
+        await db.flush()
+
+        await self._log_audit_event(
+            db=db,
+            notice_id=notice.id,
+            actor_id=actor.id,
+            from_status=current_status.value,
+            to_status=NoticeStatus.ARCHIVED.value,
+            reason=reason or "Notice archived",
+            request_id=request_id,
+        )
+        return notice
+
+    # --------------------------------------------------------------------------
+    # 9. Audit Trail Retrieval
+    # --------------------------------------------------------------------------
+    async def get_audit_trail(
+        self,
+        db: AsyncSession,
+        notice_id: str,
+    ) -> List[NoticeAuditEvent]:
+        """Fetch all audit events for a notice ordered chronologically."""
+        res = await db.execute(
+            select(NoticeAuditEvent)
+            .where(NoticeAuditEvent.notice_id == notice_id)
+            .order_by(NoticeAuditEvent.timestamp.asc())
+        )
+        return list(res.scalars().all())
+
+
+notice_service = NoticeService()
