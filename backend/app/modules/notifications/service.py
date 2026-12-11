@@ -182,6 +182,7 @@ class NotificationEventSubscriber:
         self.bus.subscribe("post.comment", self.handle_post_comment)
         self.bus.subscribe("post.mention", self.handle_post_mention)
         self.bus.subscribe("notice.published", self.handle_notice_published)
+        self.bus.subscribe("notice.deadline_approaching", self.handle_notice_deadline_approaching)
 
     async def handle_event_rsvp(self, event_type: str, payload: Dict[str, Any]) -> None:
         """Notify organizer of new RSVP."""
@@ -377,6 +378,42 @@ class NotificationEventSubscriber:
                             "message": f"New Official Notice: {title}",
                         },
                         group_key=f"notice:{notice_id}",
+                    )
+                )
+            await db.commit()
+
+    async def handle_notice_deadline_approaching(self, event_type: str, payload: Dict[str, Any]) -> None:
+        """Notify citizens of an approaching government notice deadline."""
+        notice_id = payload.get("notice_id")
+        ward_number = payload.get("ward_number")
+        title = payload.get("title", "Notice Deadline Approaching")
+        if not notice_id:
+            return
+
+        from backend.app.models.user import User
+        from sqlalchemy import select
+
+        async with self.session_factory() as db:
+            stmt = select(User.id).where(User.is_active == True)
+            if ward_number is not None:
+                stmt = stmt.where(User.ward_number == ward_number)
+            res = await db.execute(stmt.limit(500))
+            user_ids = [row[0] for row in res.all()]
+
+            service = NotificationService(db)
+            for uid in user_ids:
+                await service.create_notification(
+                    NotificationCreate(
+                        recipient_id=uid,
+                        type=NotificationType.GOVERNMENT_NOTICE,
+                        target_type="notice",
+                        target_id=notice_id,
+                        payload={
+                            "title": title,
+                            "ward_number": ward_number,
+                            "message": f"Deadline Approaching: {title}",
+                        },
+                        group_key=f"notice:{notice_id}:deadline:{uid}",
                     )
                 )
             await db.commit()
