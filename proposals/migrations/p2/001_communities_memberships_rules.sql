@@ -50,3 +50,46 @@ CREATE TABLE community_rules (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX ix_community_rules_community_id ON community_rules (community_id);
+
+CREATE TABLE community_announcements (
+    id VARCHAR(64) PRIMARY KEY,
+    community_id VARCHAR(64) NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+    author_user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(200) NOT NULL,
+    content TEXT NOT NULL,
+    is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX ix_community_announcements_community_id ON community_announcements (community_id);
+CREATE INDEX ix_community_announcements_is_pinned ON community_announcements (is_pinned);
+
+CREATE TABLE community_moderation_actions (
+    id VARCHAR(64) PRIMARY KEY,
+    community_id VARCHAR(64) NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+    actor_user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    target_type VARCHAR(32) NOT NULL, -- post | comment | user | announcement
+    target_id VARCHAR(64) NOT NULL,
+    action VARCHAR(32) NOT NULL,      -- remove_post | warn_user | ban_member | update_rule | delete_rule
+    reason VARCHAR(500),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX ix_community_moderation_actions_community_id ON community_moderation_actions (community_id);
+CREATE INDEX ix_community_moderation_actions_actor_user_id ON community_moderation_actions (actor_user_id);
+CREATE INDEX ix_community_moderation_actions_created_at ON community_moderation_actions (created_at);
+
+CREATE TABLE community_reports (
+    id VARCHAR(64) PRIMARY KEY,
+    community_id VARCHAR(64) NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+    reporter_user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    target_type VARCHAR(32) NOT NULL, -- post | comment | user | announcement
+    target_id VARCHAR(64) NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'open', -- open | resolved | dismissed
+    resolved_by_user_id VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL,
+    resolution_note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_at TIMESTAMPTZ
+);
+CREATE INDEX ix_community_reports_community_id ON community_reports (community_id);
+CREATE INDEX ix_community_reports_status ON community_reports (status);
+CREATE INDEX ix_community_reports_target_id ON community_reports (target_id);

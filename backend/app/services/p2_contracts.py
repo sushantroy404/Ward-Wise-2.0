@@ -140,6 +140,16 @@ class PostServiceProtocol(Protocol):
         offset: int = 0,
     ) -> list[CanonicalPostDTO]: ...
 
+    def list_posts_by_source(
+        self,
+        source_type: str,
+        source_id: str,
+        *,
+        cursor: str | None = None,
+        limit: int = 20,
+        viewer: AuthenticatedUser | None = None,
+    ) -> list[CanonicalPostDTO]: ...
+
     def create_community_post(
         self,
         *,
@@ -150,6 +160,27 @@ class PostServiceProtocol(Protocol):
         location_label: str | None = None,
         media_url: str | None = None,
     ) -> CanonicalPostDTO: ...
+
+    def create_post(
+        self,
+        *,
+        source_type: str,
+        source_id: str,
+        author: AuthenticatedUser,
+        content: str,
+        visibility: str = "community",
+        location_label: str | None = None,
+        media_url: str | None = None,
+    ) -> CanonicalPostDTO: ...
+
+    def remove_post_from_community(
+        self,
+        community_id: str,
+        post_id: str,
+        *,
+        moderator_id: str,
+        reason: str | None = None,
+    ) -> bool: ...
 
     def search_posts(
         self,
@@ -184,6 +215,21 @@ class StubPostService:
         matching = [p for p in self._posts if p.community_id == community_id]
         return matching[offset : offset + limit]
 
+    def list_posts_by_source(
+        self,
+        source_type: str,
+        source_id: str,
+        *,
+        cursor: str | None = None,
+        limit: int = 20,
+        viewer: AuthenticatedUser | None = None,
+    ) -> list[CanonicalPostDTO]:
+        if source_type == "community":
+            return self.list_community_posts(
+                source_id, viewer_id=viewer.id if viewer else None, limit=limit
+            )
+        return []
+
     def create_community_post(
         self,
         *,
@@ -212,6 +258,42 @@ class StubPostService:
         )
         self._posts.insert(0, post)
         return post
+
+    def create_post(
+        self,
+        *,
+        source_type: str,
+        source_id: str,
+        author: AuthenticatedUser,
+        content: str,
+        visibility: str = "community",
+        location_label: str | None = None,
+        media_url: str | None = None,
+    ) -> CanonicalPostDTO:
+        if source_type == "community":
+            return self.create_community_post(
+                community_id=source_id,
+                author=author,
+                content=content,
+                visibility=visibility,
+                location_label=location_label,
+                media_url=media_url,
+            )
+        raise ValueError(f"Unsupported source_type: {source_type}")
+
+    def remove_post_from_community(
+        self,
+        community_id: str,
+        post_id: str,
+        *,
+        moderator_id: str,
+        reason: str | None = None,
+    ) -> bool:
+        for idx, post in enumerate(self._posts):
+            if post.id == post_id and post.community_id == community_id:
+                self._posts.pop(idx)
+                return True
+        return False
 
     def search_posts(
         self,
