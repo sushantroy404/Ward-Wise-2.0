@@ -1,0 +1,100 @@
+import asyncio
+import os
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from backend.app.core.config import settings
+from backend.app.db.base import Base
+from backend.app.db.session import get_db
+from backend.app.main import app
+
+# Use an isolated test database
+TEST_DATABASE_URL = "sqlite+aiosqlite:///./test_wardwise.db"
+
+test_engine = create_async_engine(
+    TEST_DATABASE_URL,
+    connect_args={"check_same_thread": False},
+    echo=False,
+)
+
+TestingSessionLocal = async_sessionmaker(
+    bind=test_engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+    autocommit=False,
+    autoflush=False,
+)
+
+
+@pytest_asyncio.fixture(scope="function", autouse=True)
+async def setup_test_db():
+    # Create all tables in test database
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+    # Cleanup after test function
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+
+
+
+@pytest_asyncio.fixture
+async def db_session():
+    async with TestingSessionLocal() as session:
+        yield session
+        await session.rollback()
+
+
+@pytest_asyncio.fixture
+async def client(db_session: AsyncSession):
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        yield ac
+    app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def citizen_headers(client: AsyncClient):
+    payload = {
+        "email": "test_citizen@wardwise.np",
+        "username": "test_citizen",
+        "password": "Password123!",
+        "full_name": "Test Citizen",
+        "ward_number": 4,
+        "municipality": "Dhulikhel",
+        "role": "citizen",
+    }
+    # Register or login
+    res = await client.post("/api/v1/auth/register", json=payload)
+    if res.status_code == 201:
+        token = res.json()["access_token"]
+    else:
+        login_res = await client.post(
+            "/api/v1/auth/login",
+            json={"email_or_username": payload["username"], "password": payload["password"]},
+        )
+        token = login_res.json()["access_token"]
+
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest_asyncio.fixture
+async def another_citizen_headers(client: AsyncClient):
+    payload = {
+        "email": "another_citizen@wardwise.np",
+        "username": "another_citizen",
+        "password": "Password123!",
+        "full_name": "Another Citizen",
+        "ward_number": 2,
+        "municipality": "Lalitpur",
+        "role": "citizen",
+    }
+    res = await client.post("/api/v1/auth/register", json=payload)
+    token = res.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
