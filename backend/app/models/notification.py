@@ -1,0 +1,64 @@
+"""SQLAlchemy domain models for Notifications and Notification Preferences.
+
+Owned by Person 2 (Communities & Engagement). Delivery infrastructure is
+delegated to Person 1 via ``NotificationDispatcherProtocol``.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from sqlalchemy import Boolean, DateTime, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.services.p2_contracts import Base
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _uuid() -> str:
+    return str(uuid4())
+
+
+class Notification(Base):
+    """User-facing notification item aligned with frontend NotificationItem."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
+    # TODO(contract: users_table v1): Add ForeignKey("users.id") in integrated migration.
+    recipient_user_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    actor_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    actor_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    actor_avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    message_prefix: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    actor_label: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    message_middle: Mapped[str] = mapped_column(Text, nullable=False)
+    context_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    message_suffix: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    target_to: Mapped[str] = mapped_column(String(300), nullable=False, default="/notifications")
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+
+
+class NotificationPreference(Base):
+    """Per-user notification category preferences."""
+
+    __tablename__ = "notification_preferences"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
+    # TODO(contract: users_table v1): Add ForeignKey("users.id") in integrated migration.
+    user_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    pinned_announcements: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    replies_and_reactions: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    civic_and_event_reminders: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
