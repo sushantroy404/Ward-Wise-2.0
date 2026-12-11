@@ -464,6 +464,127 @@ def setup_notification_event_handlers(
         )
 
     # -------------------------------------------------------------------------
+    # Grievance Lifecycle Handlers (Phase 10: Hello Sarkar / Citizen Grievances)
+    # STRICT PRIVACY INVARIANT:
+    # 1. Payloads and notification bodies MUST ONLY contain IDs and safe status tokens.
+    # 2. NEVER include raw grievance content, title, description, or complaint text.
+    # 3. Visible strictly and exclusively to the owner (recipient_id = owner_id).
+    # -------------------------------------------------------------------------
+
+    def on_grievance_draft_ready(evt: DomainEvent) -> None:
+        """Handle grievance.draft_ready event."""
+        grievance_id = evt.payload.get("grievance_id") or evt.payload.get("id")
+        owner_id = (
+            evt.payload.get("owner_id")
+            or evt.payload.get("citizen_id")
+            or evt.payload.get("user_id")
+            or evt.payload.get("recipient_id")
+        )
+        if not grievance_id or not owner_id:
+            return
+
+        # Explicit allowlist of IDs/tokens only - never copy text/description from evt.payload
+        safe_payload: dict[str, Any] = {
+            "grievance_id": str(grievance_id),
+        }
+        if draft_id := evt.payload.get("draft_id"):
+            safe_payload["draft_id"] = str(draft_id)
+        if tracking_token := evt.payload.get("tracking_token"):
+            safe_payload["tracking_token"] = str(tracking_token)
+
+        notification_service.create_notification(
+            recipient_id=str(owner_id),
+            type="grievance",
+            actor_id=evt.actor_id or "system",
+            actor_name="Hello Sarkar",
+            target_type="grievance",
+            target_id=f"draft-{grievance_id}",
+            message_prefix="Grievance Draft:",
+            actor_label="Grievance Desk",
+            message_middle=f"Your grievance draft (ID: {grievance_id}) is saved and ready for review.",
+            context_label="Hello Sarkar",
+            target_to=f"/hello-sarkar?draft_id={grievance_id}",
+            payload=safe_payload,
+            idempotent=True,
+        )
+
+    def on_grievance_exported(evt: DomainEvent) -> None:
+        """Handle grievance.exported event."""
+        grievance_id = evt.payload.get("grievance_id") or evt.payload.get("id")
+        owner_id = (
+            evt.payload.get("owner_id")
+            or evt.payload.get("citizen_id")
+            or evt.payload.get("user_id")
+            or evt.payload.get("recipient_id")
+        )
+        if not grievance_id or not owner_id:
+            return
+
+        safe_payload: dict[str, Any] = {
+            "grievance_id": str(grievance_id),
+        }
+        if export_id := evt.payload.get("export_id"):
+            safe_payload["export_id"] = str(export_id)
+        if format_type := evt.payload.get("format"):
+            safe_payload["format"] = str(format_type)
+
+        target_suffix = str(evt.payload.get("export_id") or "doc")
+        notification_service.create_notification(
+            recipient_id=str(owner_id),
+            type="grievance",
+            actor_id=evt.actor_id or "system",
+            actor_name="Hello Sarkar",
+            target_type="grievance",
+            target_id=f"export-{grievance_id}-{target_suffix}",
+            message_prefix="Grievance Exported:",
+            actor_label="Grievance Desk",
+            message_middle=f"Your grievance dossier (ID: {grievance_id}) has been exported successfully.",
+            context_label="Hello Sarkar",
+            target_to=f"/hello-sarkar/{grievance_id}",
+            payload=safe_payload,
+            idempotent=True,
+        )
+
+    def on_grievance_status_updated(evt: DomainEvent) -> None:
+        """Handle grievance.status_updated event."""
+        grievance_id = evt.payload.get("grievance_id") or evt.payload.get("id")
+        owner_id = (
+            evt.payload.get("owner_id")
+            or evt.payload.get("citizen_id")
+            or evt.payload.get("user_id")
+            or evt.payload.get("recipient_id")
+        )
+        if not grievance_id or not owner_id:
+            return
+
+        status = evt.payload.get("status") or evt.payload.get("new_status") or "updated"
+
+        safe_payload: dict[str, Any] = {
+            "grievance_id": str(grievance_id),
+            "status": str(status),
+        }
+        if previous_status := evt.payload.get("previous_status"):
+            safe_payload["previous_status"] = str(previous_status)
+        if tracking_token := evt.payload.get("tracking_token"):
+            safe_payload["tracking_token"] = str(tracking_token)
+
+        notification_service.create_notification(
+            recipient_id=str(owner_id),
+            type="grievance",
+            actor_id=evt.actor_id or "system",
+            actor_name=evt.payload.get("issuer_name") or "Hello Sarkar",
+            target_type="grievance",
+            target_id=f"status-{grievance_id}-{status}",
+            message_prefix="Grievance Update:",
+            actor_label="Ward Office",
+            message_middle=f"Status for grievance (ID: {grievance_id}) updated to {status}.",
+            context_label="Hello Sarkar",
+            target_to=f"/hello-sarkar/{grievance_id}",
+            payload=safe_payload,
+            idempotent=True,
+        )
+
+    # -------------------------------------------------------------------------
     # Register handlers with Event Bus
     # -------------------------------------------------------------------------
     bus.subscribe("event.waitlist_promoted", on_waitlist_promoted)
@@ -484,3 +605,9 @@ def setup_notification_event_handlers(
     bus.subscribe("notice.published", on_notice_published)
     bus.subscribe("notice.deadline_approaching", on_notice_deadline_approaching)
     bus.subscribe("notice.withdrawn", on_notice_withdrawn)
+
+    # Grievance lifecycle subscriptions (Phase 10)
+    bus.subscribe("grievance.draft_ready", on_grievance_draft_ready)
+    bus.subscribe("grievance.exported", on_grievance_exported)
+    bus.subscribe("grievance.status_updated", on_grievance_status_updated)
+    bus.subscribe("grievance.status_changed", on_grievance_status_updated)

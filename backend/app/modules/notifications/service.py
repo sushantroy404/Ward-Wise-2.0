@@ -56,7 +56,7 @@ class NotificationService:
         # 1. Preference check
         pref = self.repo.get_preference(recipient_id)
         if pref:
-            if type in ("event", "civic") and not pref.civic_and_event_reminders:
+            if type in ("event", "civic", "grievance") and not pref.civic_and_event_reminders:
                 return None
             if type in ("social", "reaction", "reply") and not pref.replies_and_reactions:
                 return None
@@ -64,7 +64,11 @@ class NotificationService:
                 return None
 
         # 2. Idempotent target delivery check (safe against re-delivery of notice/event alerts)
-        if (idempotent or type == "civic" or target_type == "notice") and target_type and target_id:
+        if (
+            idempotent
+            or type in ("civic", "grievance")
+            or target_type in ("notice", "grievance")
+        ) and target_type and target_id:
             existing_target = self.repo.find_by_target(
                 recipient_id=recipient_id,
                 target_type=target_type,
