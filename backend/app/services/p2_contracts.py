@@ -8,9 +8,10 @@ marked with ``TODO(contract: <name> v1)`` with the canonical Person 1 symbol.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 from collections.abc import Generator
 
 from fastapi import Depends, Header, HTTPException, status
@@ -434,21 +435,334 @@ def get_notification_dispatcher() -> NotificationDispatcherProtocol:
 
 
 # ---------------------------------------------------------------------------
+# TODO(contract: job_queue v1)
+# Replace with: from app.services.jobs import JobQueue, JobDTO
+# ---------------------------------------------------------------------------
+@dataclass
+class JobDTO:
+    id: str
+    name: str
+    payload: dict[str, Any]
+    idempotency_key: str | None = None
+    status: str = "queued"  # queued, running, completed, failed
+    retry_count: int = 0
+    max_retries: int = 3
+    error: str | None = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    completed_at: datetime | None = None
+
+
+class JobQueueProtocol(Protocol):
+    """Protocol for Person 1 background job queue contract."""
+
+    def enqueue(
+        self,
+        name: str,
+        payload: dict[str, Any],
+        *,
+        idempotency_key: str | None = None,
+        delay_seconds: int = 0,
+        max_retries: int = 3,
+    ) -> str: ...
+
+    def register_handler(
+        self,
+        name: str,
+        handler: Callable[[JobDTO], Any],
+    ) -> None: ...
+
+    def process_all(self) -> int: ...
+
+    def process_one(self) -> bool: ...
+
+
+class InlineJobQueue:
+    """In-memory synchronous JobQueue fake conforming to Person 1 contract.
+
+    Supports handler registration, idempotency key deduplication,
+    synchronous execution, and retry counter tracking.
+
+    TODO(contract: job_queue v1): Replace with Person 1's distributed Celery/Redis JobQueue.
+    """
+
+    def __init__(self) -> None:
+        self._handlers: dict[str, Callable[[JobDTO], Any]] = {}
+        self._jobs: dict[str, JobDTO] = {}
+        self._idempotency_index: dict[str, str] = {}
+        self._queue: list[str] = []
+
+    def register_handler(self, name: str, handler: Callable[[JobDTO], Any]) -> None:
+        self._handlers[name] = handler
+
+    def enqueue(
+        self,
+        name: str,
+        payload: dict[str, Any],
+        *,
+        idempotency_key: str | None = None,
+        delay_seconds: int = 0,
+        max_retries: int = 3,
+    ) -> str:
+        if idempotency_key and idempotency_key in self._idempotency_index:
+            existing_id = self._idempotency_index[idempotency_key]
+            # Idempotent deduplication: do not re-enqueue completed/existing job
+            return existing_id
+
+        job_id = f"job-{uuid.uuid4().hex[:12]}"
+        job = JobDTO(
+            id=job_id,
+            name=name,
+            payload=dict(payload),
+            idempotency_key=idempotency_key,
+            max_retries=max_retries,
+        )
+        self._jobs[job_id] = job
+        if idempotency_key:
+            self._idempotency_index[idempotency_key] = job_id
+        self._queue.append(job_id)
+        return job_id
+
+    def get_job(self, job_id: str) -> JobDTO | None:
+        return self._jobs.get(job_id)
+
+    def process_one(self) -> bool:
+        if not self._queue:
+            return False
+        job_id = self._queue.pop(0)
+        job = self._jobs[job_id]
+        handler = self._handlers.get(job.name)
+        if not handler:
+            job.status = "failed"
+            job.error = f"No handler registered for {job.name}"
+            return True
+
+        job.status = "running"
+        try:
+            handler(job)
+            job.status = "completed"
+            job.completed_at = datetime.now(timezone.utc)
+            return True
+        except Exception as exc:
+            job.retry_count += 1
+            job.error = str(exc)
+            if job.retry_count <= job.max_retries:
+                job.status = "queued"
+                self._queue.append(job_id)
+            else:
+                job.status = "failed"
+            return True
+
+    def process_all(self) -> int:
+        count = 0
+        max_cycles = 100
+        cycles = 0
+        while self._queue and cycles < max_cycles:
+            cycles += 1
+            if self.process_one():
+                count += 1
+        return count
+
+
+_global_job_queue = InlineJobQueue()
+
+
+def get_job_queue() -> JobQueueProtocol:
+    return _global_job_queue
+
+
+# ---------------------------------------------------------------------------
+# Notification Channel Interfaces
+# ---------------------------------------------------------------------------
+class NotificationChannelProtocol(Protocol):
+    """Protocol for external push / email notification delivery channels."""
+
+    name: str
+
+    def send(
+        self,
+        recipient_id: str,
+        title: str,
+        body: str,
+        data: dict[str, Any],
+    ) -> bool: ...
+
+
+class PushNotificationChannel:
+    """Push notification channel via WebPush / FCM."""
+
+    name = "push"
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+
+    def send(
+        self,
+        recipient_id: str,
+        title: str,
+        body: str,
+        data: dict[str, Any],
+    ) -> bool:
+        self.sent.append({
+            "recipient_id": recipient_id,
+            "title": title,
+            "body": body,
+            "data": data,
+            "sent_at": datetime.now(timezone.utc),
+        })
+        return True
+
+
+class EmailNotificationChannel:
+    """Transactional email notification channel."""
+
+    name = "email"
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+
+    def send(
+        self,
+        recipient_id: str,
+        title: str,
+        body: str,
+        data: dict[str, Any],
+    ) -> bool:
+        self.sent.append({
+            "recipient_id": recipient_id,
+            "title": title,
+            "body": body,
+            "data": data,
+            "sent_at": datetime.now(timezone.utc),
+        })
+        return True
+
+
+# ---------------------------------------------------------------------------
 # TODO(contract: storage_service v1)
 # Replace with: from app.services.storage import get_storage_service
 # ---------------------------------------------------------------------------
+@dataclass
+class StorageFileDTO:
+    key: str
+    filename: str
+    content_type: str
+    purpose: str = "community_media"
+    is_private: bool = False
+    owner_id: str | None = None
+    entity_type: str | None = None  # "community" or "event"
+    entity_id: str | None = None
+    size_bytes: int = 0
+    url: str | None = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+
+
 class StorageServiceProtocol(Protocol):
     """Protocol for Person 1's media/upload storage service."""
 
+    def upload(
+        self,
+        file_bytes: bytes,
+        filename: str,
+        content_type: str,
+        *,
+        purpose: str = "community_media",
+        is_private: bool = False,
+        owner_id: str | None = None,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+    ) -> StorageFileDTO: ...
+
+    def resolve_url(
+        self,
+        key: str | None,
+        *,
+        viewer_id: str | None = None,
+    ) -> str | None: ...
+
     def resolve_public_url(self, key: str | None) -> str | None: ...
+
+    def register_access_policy(
+        self,
+        purpose: str,
+        policy_fn: Callable[[StorageFileDTO, str | None], bool],
+    ) -> None: ...
 
 
 class StubStorageService:
-    """TODO(contract: storage_service v1): Replace with Person 1 storage service."""
+    """In-memory stub for Person 1's StorageService with policy resolution.
+
+    TODO(contract: storage_service v1): Replace with Person 1 storage service.
+    """
+
+    def __init__(self) -> None:
+        self._files: dict[str, StorageFileDTO] = {}
+        self._policies: dict[str, Callable[[StorageFileDTO, str | None], bool]] = {}
+
+    def upload(
+        self,
+        file_bytes: bytes,
+        filename: str,
+        content_type: str,
+        *,
+        purpose: str = "community_media",
+        is_private: bool = False,
+        owner_id: str | None = None,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+    ) -> StorageFileDTO:
+        file_key = f"{purpose}/{uuid.uuid4().hex[:16]}_{filename}"
+        public_url = f"https://cdn.wardwise.gov.np/{file_key}"
+        file_dto = StorageFileDTO(
+            key=file_key,
+            filename=filename,
+            content_type=content_type,
+            purpose=purpose,
+            is_private=is_private,
+            owner_id=owner_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            size_bytes=len(file_bytes),
+            url=public_url,
+        )
+        self._files[file_key] = file_dto
+        return file_dto
+
+    def register_access_policy(
+        self,
+        purpose: str,
+        policy_fn: Callable[[StorageFileDTO, str | None], bool],
+    ) -> None:
+        self._policies[purpose] = policy_fn
 
     def resolve_public_url(self, key: str | None) -> str | None:
-        return key
+        return self.resolve_url(key)
+
+    def resolve_url(
+        self,
+        key: str | None,
+        *,
+        viewer_id: str | None = None,
+    ) -> str | None:
+        if not key:
+            return None
+        file_dto = self._files.get(key)
+        if not file_dto:
+            return key
+
+        if not file_dto.is_private:
+            return file_dto.url
+
+        policy = self._policies.get(file_dto.purpose)
+        if not policy:
+            return None
+
+        if policy(file_dto, viewer_id):
+            return file_dto.url
+        return None
+
+
+_default_storage = StubStorageService()
 
 
 def get_storage_service() -> StorageServiceProtocol:
-    return StubStorageService()
+    return _default_storage
