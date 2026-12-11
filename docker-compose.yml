@@ -12,7 +12,9 @@ services:
       - ./uploads:/app/uploads
 
   worker:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
     command: python -m backend.app.worker
     env_file:
       - .env

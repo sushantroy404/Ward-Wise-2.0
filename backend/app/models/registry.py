@@ -21,6 +21,16 @@ from backend.app.models.reaction import Reaction
 from backend.app.models.saved_post import SavedPost
 from backend.app.models.stored_file import StoredFile, StoredFileStatus
 from backend.app.models.job_record import JobRecord, JobStatus
+from backend.app.modules.notices.models import (
+    ExtractionResult,
+    GovernmentNotice,
+    HelloSarkarGrievance,
+    NoticeAuditEvent,
+    NoticeDocument,
+    NoticeDraft,
+    PublicationRecord,
+    ReviewDecision,
+)
 from backend.app.modules.communities.models import (
     Community,
     CommunityCategory,
