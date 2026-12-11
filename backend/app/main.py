@@ -31,6 +31,16 @@ async def lifespan(app: FastAPI):
         logger.info("Registered community visibility checker")
     except Exception as e:
         logger.warning(f"Could not register community visibility: {e}")
+
+    # Register notification event subscriber listeners with in-process event bus
+    try:
+        from backend.app.db.session import AsyncSessionLocal
+        from backend.app.modules.notifications.service import NotificationEventSubscriber
+        subscriber = NotificationEventSubscriber(session_factory=AsyncSessionLocal)
+        subscriber.register_listeners()
+        logger.info("Registered notification domain event listeners")
+    except Exception as e:
+        logger.warning(f"Could not register notification event listeners: {e}")
     yield
     # Shutdown: Dispose engine connection pool
     logger.info("Shutting down application...")

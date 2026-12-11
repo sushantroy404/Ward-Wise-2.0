@@ -28,6 +28,19 @@ from backend.app.modules.communities.models import (
     CommunityRule,
     CommunityVisibility,
 )
+from backend.app.modules.events.models import (
+    Event,
+    EventRSVP,
+    EventStatus,
+    EventVisibility,
+    RSVPStatus,
+)
+from backend.app.modules.notifications.models import (
+    Notification,
+    NotificationPreference,
+    NotificationType,
+)
+from backend.app.modules.ai.models import AIUsageRecord
 
 __all__ = [
     "Base",
@@ -53,4 +66,13 @@ __all__ = [
     "CommunityMembershipStatus",
     "CommunityRule",
     "CommunityVisibility",
+    "Event",
+    "EventRSVP",
+    "EventStatus",
+    "EventVisibility",
+    "RSVPStatus",
+    "Notification",
+    "NotificationPreference",
+    "NotificationType",
+    "AIUsageRecord",
 ]

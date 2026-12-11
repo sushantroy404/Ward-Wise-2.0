@@ -9,6 +9,9 @@ from backend.app.api.v1.endpoints import (
     storage,
     users,
     communities,
+    events,
+    notifications,
+    search,
 )
 
 api_router = APIRouter()
@@ -30,6 +33,9 @@ def register_routers(router: APIRouter = api_router) -> APIRouter:
     router.include_router(saved_posts.router, prefix="/saved-posts", tags=["Saved Posts"])
     router.include_router(storage.router, prefix="/storage", tags=["Storage"])
     router.include_router(communities.router, prefix="/communities", tags=["Communities"])
+    router.include_router(events.router, prefix="/events", tags=["Events"])
+    router.include_router(notifications.router, prefix="/notifications", tags=["Notifications"])
+    router.include_router(search.router, prefix="/search", tags=["Search"])
 
     # Person 2 (Communities / Events Integration Hooks):
     # router.include_router(communities.router, prefix="/communities", tags=["Communities"])

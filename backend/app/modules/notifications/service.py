@@ -158,6 +158,7 @@ class NotificationEventSubscriber:
         self.bus.subscribe("event.waitlist_promoted", self.handle_waitlist_promoted)
         self.bus.subscribe("event.cancelled", self.handle_event_cancelled)
         self.bus.subscribe("community.membership_approved", self.handle_membership_approved)
+        self.bus.subscribe("community.joined", self.handle_community_joined)
         self.bus.subscribe("post.reaction", self.handle_post_reaction)
         self.bus.subscribe("post.comment", self.handle_post_comment)
 
@@ -230,6 +231,29 @@ class NotificationEventSubscriber:
                     payload={
                         "community_name": payload.get("community_name", "Community"),
                         "message": "Your membership request was approved!",
+                    },
+                )
+            )
+            await db.commit()
+
+    async def handle_community_joined(self, event_type: str, payload: Dict[str, Any]) -> None:
+        """Notify owner that a user joined their community."""
+        owner_id = payload.get("owner_id")
+        user_id = payload.get("user_id")
+        if not owner_id or owner_id == user_id:
+            return
+        async with self.session_factory() as db:
+            service = NotificationService(db)
+            await service.create_notification(
+                NotificationCreate(
+                    recipient_id=owner_id,
+                    type=NotificationType.COMMUNITY_INVITE,
+                    actor_id=user_id,
+                    target_type="community",
+                    target_id=payload["community_id"],
+                    payload={
+                        "community_name": payload.get("community_name", "Community"),
+                        "message": f"{payload.get('user_name', 'A citizen')} joined {payload.get('community_name', 'your community')}.",
                     },
                 )
             )
