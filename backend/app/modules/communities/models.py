@@ -37,6 +37,7 @@ class Community(Base):
     """Civic or local community within WardWise."""
 
     __tablename__ = "communities"
+    __table_args__ = {"extend_existing": True}
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
     slug: Mapped[str] = mapped_column(String(120), unique=True, index=True, nullable=False)
@@ -80,6 +81,7 @@ class CommunityMembership(Base):
     __tablename__ = "community_memberships"
     __table_args__ = (
         UniqueConstraint("community_id", "user_id", name="uq_community_membership_user"),
+        {"extend_existing": True},
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
@@ -106,6 +108,7 @@ class CommunityRule(Base):
     """Ordered community guidelines/rules."""
 
     __tablename__ = "community_rules"
+    __table_args__ = {"extend_existing": True}
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
     community_id: Mapped[str] = mapped_column(
@@ -123,6 +126,7 @@ class CommunityAnnouncement(Base):
     """Official or pinned announcements inside a community."""
 
     __tablename__ = "community_announcements"
+    __table_args__ = {"extend_existing": True}
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
     community_id: Mapped[str] = mapped_column(
@@ -146,6 +150,7 @@ class CommunityModerationAction(Base):
     """Audit log of moderation actions taken by community owners/admins/moderators."""
 
     __tablename__ = "community_moderation_actions"
+    __table_args__ = {"extend_existing": True}
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
     community_id: Mapped[str] = mapped_column(
@@ -165,6 +170,7 @@ class CommunityReport(Base):
     """User-submitted moderation report within a community."""
 
     __tablename__ = "community_reports"
+    __table_args__ = {"extend_existing": True}
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
     community_id: Mapped[str] = mapped_column(
