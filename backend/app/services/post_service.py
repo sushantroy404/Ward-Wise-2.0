@@ -8,7 +8,9 @@ from backend.app.models.post import Post, PostScope, PostVisibility
 from backend.app.models.reaction import Reaction
 from backend.app.models.saved_post import SavedPost
 from backend.app.models.user import User, UserRole
+from backend.app.schemas.common import PaginatedResponse, PaginationParams
 from backend.app.schemas.post import (
+    FeedFilterParams,
     PostAuthorSummary,
     PostCommunityRef,
     PostCreate,
@@ -57,6 +59,12 @@ class PostService:
         if not post:
             raise NotFoundException("Post not found")
         return post
+
+    async def get_post(
+        self, db: AsyncSession, post_id: str, current_user: Optional[User] = None
+    ) -> PostResponse:
+        post = await self.get_by_id(db, post_id)
+        return await self.format_post(db, post, current_user)
 
     async def format_post(
         self, db: AsyncSession, post: Post, current_user: Optional[User] = None
@@ -174,6 +182,79 @@ class PostService:
 
         await db.delete(post)
         await db.commit()
+
+    async def list_global_feed(
+        self, db: AsyncSession, params: FeedFilterParams, current_user: Optional[User] = None
+    ) -> PaginatedResponse[PostResponse]:
+        from backend.app.services.feed_service import feed_service
+        return await feed_service.get_feed(db, params, current_user)
+
+    async def list_posts_by_source(
+        self,
+        db: AsyncSession,
+        source_type: str,
+        source_id: str,
+        params: PaginationParams,
+        current_user: Optional[User] = None,
+    ) -> PaginatedResponse[PostResponse]:
+        query = select(Post).options(selectinload(Post.author))
+        count_query = select(func.count(Post.id))
+
+        if source_type == "community":
+            query = query.where(Post.community_id == source_id)
+            count_query = count_query.where(Post.community_id == source_id)
+        elif source_type in ("author", "user"):
+            query = query.where(Post.author_id == source_id)
+            count_query = count_query.where(Post.author_id == source_id)
+        elif source_type == "ward":
+            try:
+                ward_num = int(source_id)
+                query = query.where(Post.ward_number == ward_num)
+                count_query = count_query.where(Post.ward_number == ward_num)
+            except ValueError:
+                pass
+
+        total_res = await db.execute(count_query)
+        total = total_res.scalar_one() or 0
+
+        query = (
+            query.order_by(Post.created_at.desc())
+            .offset((params.page - 1) * params.page_size)
+            .limit(params.page_size)
+        )
+        result = await db.execute(query)
+        posts = result.scalars().all()
+
+        formatted = [await self.format_post(db, p, current_user) for p in posts]
+        return PaginatedResponse[PostResponse](
+            items=formatted,
+            total=total,
+            page=params.page,
+            page_size=params.page_size,
+            has_next=(params.page * params.page_size) < total,
+        )
+
+    async def attach_media(
+        self, db: AsyncSession, post_id: str, media_data: dict, current_user: User
+    ) -> PostResponse:
+        post = await self.get_by_id(db, post_id)
+        if post.author_id != current_user.id and current_user.role not in [
+            UserRole.SUPER_ADMIN,
+            UserRole.MUNICIPALITY_ADMIN,
+        ]:
+            raise ForbiddenException("You cannot attach media to this post")
+
+        post.media_type = media_data.get("type", "image")
+        post.media_url = media_data.get("url")
+        post.media_alt = media_data.get("alt")
+        post.media_variant = media_data.get("variant")
+        post.media_category_label = media_data.get("category_label") or media_data.get("categoryLabel")
+        post.media_headline = media_data.get("headline")
+        post.media_summary = media_data.get("summary")
+
+        await db.commit()
+        await db.refresh(post)
+        return await self.format_post(db, post, current_user)
 
 
 post_service = PostService()

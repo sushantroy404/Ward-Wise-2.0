@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
+    LOG_LEVEL: str = "INFO"
+    LOG_FORMAT: str = "json"
 
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./wardwise.db"
