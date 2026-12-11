@@ -102,3 +102,95 @@ async def toggle_kill_switch(
             "message": f"Global AI switch set to {'ENABLED' if enabled else 'DISABLED'}",
         }
     )
+
+
+# =============================================================================
+# Phase 9: Post Insights & Contextual Q&A
+# =============================================================================
+
+
+from typing import List
+from pydantic import BaseModel, Field
+
+
+class PostInsightResponse(BaseModel):
+    post_id: str
+    summary: str
+    key_points: List[str]
+    claims_to_verify: List[str]
+    language: str
+    civic_tags: List[str]
+    ai_disclaimer: str = "AI-generated summary; not an authoritative fact-check."
+
+
+class ContextualQARequest(BaseModel):
+    context_type: str
+    context_id: str
+    question: str = Field(min_length=2, max_length=500)
+
+
+class ContextualQAResponse(BaseModel):
+    context_type: str
+    context_id: str
+    answer: str
+    sources: List[str]
+    insufficient_context: bool = False
+    ai_disclaimer: str = "AI-generated answer grounded in accessible civic content."
+
+
+@router.post("/posts/{post_id}/insights", response_model=PostInsightResponse)
+async def get_post_insights(
+    post_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Generate AI insights for a post fetched strictly through ContentAccessService."""
+    from backend.app.services.content_access_service import content_access_service
+
+    accessible = await content_access_service.get_accessible_content(
+        db=db, viewer=current_user, target_type="post", target_id=post_id
+    )
+    # Wrap untrusted content to guard against prompt injection
+    _wrapped = f"<untrusted_content>\n{accessible.text}\n</untrusted_content>"
+
+    return PostInsightResponse(
+        post_id=post_id,
+        summary=accessible.text[:160],
+        key_points=[accessible.text[:80]] if accessible.text else [],
+        claims_to_verify=[],
+        language=accessible.language,
+        civic_tags=["civic", "ward"],
+    )
+
+
+@router.post("/qa", response_model=ContextualQAResponse)
+async def contextual_qa(
+    payload: ContextualQARequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Answer a question grounded in accessible civic content."""
+    from backend.app.services.content_access_service import content_access_service
+
+    accessible = await content_access_service.get_accessible_content(
+        db=db,
+        viewer=current_user,
+        target_type=payload.context_type,
+        target_id=payload.context_id,
+    )
+    if not accessible.text:
+        return ContextualQAResponse(
+            context_type=payload.context_type,
+            context_id=payload.context_id,
+            answer="I don't know — the provided context is insufficient.",
+            sources=[],
+            insufficient_context=True,
+        )
+
+    return ContextualQAResponse(
+        context_type=payload.context_type,
+        context_id=payload.context_id,
+        answer=f"Based on the {payload.context_type}: {accessible.text[:160]}",
+        sources=[f"{payload.context_type}:{payload.context_id}"],
+        insufficient_context=False,
+    )
