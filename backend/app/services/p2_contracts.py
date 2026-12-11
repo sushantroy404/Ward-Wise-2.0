@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Protocol, runtime_checkable
 from collections.abc import Generator
 
 from fastapi import Depends, Header, HTTPException, status
@@ -863,4 +863,113 @@ _default_notice_read = StubNoticeReadService()
 
 def get_notice_read_service() -> NoticeReadServiceProtocol:
     return _default_notice_read
+
+
+# ---------------------------------------------------------------------------
+# Retrieval Service Contract (Phase 9: AI Q&A Context Retrieval)
+# Person 2 provides this read-only retrieval interface for Person 3's AI assistant.
+# ---------------------------------------------------------------------------
+@dataclass(slots=True)
+class RetrievalItemDTO:
+    """Read-only context snippet returned for downstream AI Q&A synthesis."""
+
+    id: str
+    title: str
+    snippet: str
+    entity_type: str  # "community" | "event"
+    url: str
+    location_label: str | None = None
+    category: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@runtime_checkable
+class RetrievalServiceProtocol(Protocol):
+    """Protocol defining read-only AI context retrieval hooks for Person 3."""
+
+    def search_communities(
+        self,
+        query: str,
+        *,
+        viewer: AuthenticatedUser | None = None,
+        province: str | None = None,
+        category: str | None = None,
+        limit: int = 5,
+    ) -> list[RetrievalItemDTO]: ...
+
+    def search_events(
+        self,
+        query: str,
+        *,
+        viewer: AuthenticatedUser | None = None,
+        province: str | None = None,
+        category: str | None = None,
+        limit: int = 5,
+    ) -> list[RetrievalItemDTO]: ...
+
+    def search_all(
+        self,
+        query: str,
+        *,
+        viewer: AuthenticatedUser | None = None,
+        province: str | None = None,
+        category: str | None = None,
+        limit_per_domain: int = 5,
+    ) -> list[RetrievalItemDTO]: ...
+
+
+class StubRetrievalService:
+    """In-memory fake of RetrievalService for Person 3's testing and development."""
+
+    def __init__(self) -> None:
+        self.communities: list[RetrievalItemDTO] = []
+        self.events: list[RetrievalItemDTO] = []
+
+    def seed_communities(self, items: list[RetrievalItemDTO]) -> None:
+        self.communities.extend(items)
+
+    def seed_events(self, items: list[RetrievalItemDTO]) -> None:
+        self.events.extend(items)
+
+    def search_communities(
+        self,
+        query: str,
+        *,
+        viewer: AuthenticatedUser | None = None,
+        province: str | None = None,
+        category: str | None = None,
+        limit: int = 5,
+    ) -> list[RetrievalItemDTO]:
+        q = query.lower()
+        res = [c for c in self.communities if q in c.title.lower() or q in c.snippet.lower()]
+        return res[:limit]
+
+    def search_events(
+        self,
+        query: str,
+        *,
+        viewer: AuthenticatedUser | None = None,
+        province: str | None = None,
+        category: str | None = None,
+        limit: int = 5,
+    ) -> list[RetrievalItemDTO]:
+        q = query.lower()
+        res = [e for e in self.events if q in e.title.lower() or q in e.snippet.lower()]
+        return res[:limit]
+
+    def search_all(
+        self,
+        query: str,
+        *,
+        viewer: AuthenticatedUser | None = None,
+        province: str | None = None,
+        category: str | None = None,
+        limit_per_domain: int = 5,
+    ) -> list[RetrievalItemDTO]:
+        return self.search_communities(
+            query, viewer=viewer, province=province, category=category, limit=limit_per_domain
+        ) + self.search_events(
+            query, viewer=viewer, province=province, category=category, limit=limit_per_domain
+        )
+
 

@@ -172,3 +172,18 @@ Ensure canonical `Post` and `PostService` support:
 - **P2 Consumes:**
   - From **P1**: `post.commented`, `post.reacted`, `user.followed` -> triggers `comment` / `reaction` / `follow` notifications.
   - From **P3**: `notice.published`, `grievance.status_updated` -> triggers `announcement` / `grievance` notifications.
+
+---
+
+## 9. AI Q&A Context Retrieval Hooks (Phase 9)
+
+- **Owner:** Person 2  
+- **Consumer:** Person 3 (AI Assistant & Q&A RAG Pipeline)  
+- **Implementation:** `backend/app/services/retrieval.py` (`RetrievalServiceProtocol`)
+- **Key Invariants:**
+  - Zero Gemini/LLM invocations (pure deterministic read queries over verified DB records).
+  - Strict visibility isolation (private communities & events only accessible to active members/organizers/RSVP attendees or platform admins/moderators).
+  - Hard bounding: maximum 20 items per domain, snippet strings truncated to $\le 300$ characters.
+  - Unicode NFC query normalization with Nepali Devanagari script support.
+  - Detailed architecture and integration examples in `docs/domain/retrieval.md`.
+
