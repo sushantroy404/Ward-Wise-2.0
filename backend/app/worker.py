@@ -23,9 +23,11 @@ async def _cleanup_orphaned_uploads_handler(payload: dict) -> int:
 
 def register_core_handlers() -> None:
     from backend.app.modules.notices.jobs import register_notice_jobs_and_policies
+    from backend.app.modules.grievances.api import register_grievance_storage_policy
 
     job_handler_registry.register("storage.cleanup_orphaned_uploads", _cleanup_orphaned_uploads_handler)
     register_notice_jobs_and_policies()
+    register_grievance_storage_policy()
 
 
 async def main() -> None:

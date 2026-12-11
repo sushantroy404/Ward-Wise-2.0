@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     AI_DAILY_LIMIT_PER_USER: int = 50
     AI_FEATURE_LIMITS: dict = {"post_insight": 30, "notice_draft": 20}
 
+    # Grievance Retention
+    GRIEVANCE_RETENTION_DAYS: int = 365
+
     @field_validator("DATABASE_URL", mode="before")
     def assemble_db_connection(cls, v: str) -> str:
         if isinstance(v, str):
