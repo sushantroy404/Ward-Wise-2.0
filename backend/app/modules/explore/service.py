@@ -23,7 +23,9 @@ from app.modules.explore.schemas import (
 )
 from app.services.p2_contracts import (
     AuthenticatedUser,
+    NoticeReadServiceProtocol,
     PostServiceProtocol,
+    get_notice_read_service,
     get_post_service,
 )
 
@@ -49,9 +51,11 @@ class ExploreService:
         self,
         session: Session,
         post_service: PostServiceProtocol | None = None,
+        notice_read_service: NoticeReadServiceProtocol | None = None,
     ) -> None:
         self.session = session
         self.post_service = post_service or get_post_service()
+        self.notice_read_service = notice_read_service or get_notice_read_service()
 
     def get_explore_feed(
         self,
@@ -177,7 +181,7 @@ class ExploreService:
                 break
 
         # ---------------------------------------------------------------------
-        # 4. Government Notices (via canonical PostService source filter)
+        # 4. Government Notices (via canonical PostService source filter & P3 NoticeReadService metadata)
         # ---------------------------------------------------------------------
         notices: list[GovernmentNoticeItem] = []
         if self.post_service:
@@ -194,15 +198,34 @@ class ExploreService:
                 )
 
             for p in raw_notices:
+                # Strictly prevent any leakage of unpublished drafts
+                if p.visibility == "draft":
+                    continue
+
+                # Query P3 NoticeReadService for metadata
+                meta = (
+                    self.notice_read_service.get_notice(p.id)
+                    if self.notice_read_service
+                    else None
+                )
+                if meta and meta.status != "published":
+                    continue
+
                 notices.append(
                     GovernmentNoticeItem(
                         id=p.id,
-                        title=f"Notice from {p.author_name}",
+                        title=meta.title if meta else f"Notice from {p.author_name}",
                         content=p.content,
-                        author_name=p.author_name,
+                        author_name=meta.issuing_authority if meta else p.author_name,
                         location_label=p.location_label,
                         created_at=p.created_at,
                         media_url=p.media_url,
+                        reference_number=meta.reference_number if meta else None,
+                        priority=meta.priority if meta else "normal",
+                        category=meta.category if meta else (p.category or "announcement"),
+                        expiry_date=meta.expiry_date if meta else None,
+                        ward_number=meta.ward_number if meta else None,
+                        department=meta.department if meta else None,
                     )
                 )
 

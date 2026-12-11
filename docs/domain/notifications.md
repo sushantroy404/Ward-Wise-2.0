@@ -51,7 +51,8 @@ Whenever an event occurs in Communities, Events, Posts (P1), or Government Servi
 | `reminder.due` | Events (P2) | `event_id`, `title`, `starts_at` | Confirmed Attendees | Scheduled or manual reminder before event starts. |
 | `post.commented` | Posts (P1) | `post_id`, `author_id`, `commenter_name`, `preview` | Post Author | Dispatched when another user comments on citizen's post. |
 | `post.reaction` | Posts (P1) | `post_id`, `author_id`, `reactor_name`, `reaction_type` | Post Author | Dispatched on likes/reactions (subject to 60m grouping). |
-| `notice.published` | Civic Notices (P3) | `notice_id`, `title`, `ward_label`, `preview` | Ward Citizens | High-priority official municipality/ward civic notice alert. |
+| `notice.published` | Civic Notices (P3) | `notice_id`, `title`, `ward_number`, `authority_id`, `is_published` | Ward Residents / Authority Followers | High-priority civic notice alert. Bypasses drafts; filtered by `civic_and_event_reminders` preference. |
+| `notice.deadline_approaching` | Civic Notices (P3) / Jobs | `notice_id`, `title`, `deadline`, `days_remaining` | Ward Residents / Authority Followers | Reminder dispatched N days before civic application or public hearing deadline. |
 
 ---
 
@@ -59,4 +60,5 @@ Whenever an event occurs in Communities, Events, Posts (P1), or Government Servi
 
 - **Reaction & Like Deduplication:** Grouped by `(recipient_id, target_type, target_id, type)` within a 60-minute window. Rather than creating new records, the payload's `count` is incremented.
 - **Waitlist Promotion Idempotency:** Each promotion generates a unique notification tied to `(event_id, user_id)`.
-- **Notice Dispatch:** `notice.published` notices are dispatched to citizens residing in the target ward without duplicate inbox entries.
+- **Notice Dispatch:** `notice.published` notices are dispatched to citizens residing in the target ward and followers of the issuing authority without duplicate inbox entries. Draft notices are strictly suppressed.
+- **Notice Deadline Reminder Job (`engagement.notices.deadline_reminder`):** Uses deterministic idempotency key `target_id = f"deadline-{notice_id}-{days_remaining}d"` to prevent duplicate reminder notifications across job retries or scheduled runs.

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.modules.search.schemas import (
     SearchCommunityResult,
     SearchEventResult,
+    SearchNoticeResult,
     SearchPostResult,
     SearchUserResult,
     SuggestionItem,
@@ -42,7 +43,7 @@ def get_db_session() -> Any:
 @router.get("", response_model=UnifiedSearchResponse)
 def unified_search_endpoint(
     q: str = Query(..., min_length=2, max_length=100, description="Search query string (min 2 chars)"),
-    type: str = Query(default="all", pattern="^(all|communities|events|users|posts)$"),
+    type: str = Query(default="all", pattern="^(all|communities|events|users|posts|notices)$"),
     category: str | None = Query(default=None, description="Filter by domain or category"),
     province: str | None = Query(default=None, description="Filter by province"),
     limit: int = Query(default=10, ge=1, le=50),
@@ -66,6 +67,7 @@ def unified_search_endpoint(
     events_out: list[SearchEventResult] = []
     users_out: list[SearchUserResult] = []
     posts_out: list[SearchPostResult] = []
+    notices_out: list[SearchNoticeResult] = []
 
     if type in ("all", "communities"):
         comms = service.search_communities(
@@ -135,11 +137,29 @@ def unified_search_endpoint(
                     created_at=p.created_at.isoformat() if p.created_at else "",
                     like_count=p.like_count,
                     comment_count=p.comment_count,
+                    category=p.category,
                 )
                 for p in posts
+                if p.visibility != "draft"
             ]
 
-    total = len(comms_out) + len(events_out) + len(users_out) + len(posts_out)
+    if type in ("all", "notices"):
+        notices = service.search_notices(q, province=province, limit=limit)
+        notices_out = [
+            SearchNoticeResult(
+                id=n.id,
+                title=f"Notice from {n.author_name}",
+                content=n.content,
+                author_name=n.author_name,
+                location_label=n.location_label,
+                created_at=n.created_at.isoformat() if n.created_at else "",
+                media_url=n.media_url,
+                category="government_notice",
+            )
+            for n in notices
+        ]
+
+    total = len(comms_out) + len(events_out) + len(users_out) + len(posts_out) + (len(notices_out) if type == "notices" else 0)
 
     return UnifiedSearchResponse(
         query=q,
@@ -148,6 +168,7 @@ def unified_search_endpoint(
         events=events_out,
         users=users_out,
         posts=posts_out,
+        notices=notices_out,
     )
 
 

@@ -18,12 +18,20 @@ from app.modules.notifications.channels import (
 )
 from app.modules.notifications.models import Notification
 from app.modules.notifications.repository import NotificationRepository
-from app.services.p2_contracts import JobDTO, JobQueueProtocol
+from app.modules.notifications.service import NotificationService
+from app.services.p2_contracts import (
+    JobDTO,
+    JobQueueProtocol,
+    NoticeReadServiceProtocol,
+    get_notice_read_service,
+    get_user_lookup_service,
+)
 
 logger = logging.getLogger(__name__)
 
 JOB_NOTIFICATION_DIGEST = "engagement.notifications.digest"
 JOB_CHANNEL_DISPATCH = "engagement.notifications.channel_dispatch"
+JOB_NOTICE_DEADLINE_REMINDER = "engagement.notices.deadline_reminder"
 
 
 def handle_notification_digest(
@@ -127,6 +135,101 @@ def handle_channel_dispatch(
     }
 
 
+def handle_notice_deadline_reminder(
+    job: JobDTO,
+    session: Session,
+    notice_read_service: NoticeReadServiceProtocol | None = None,
+) -> dict[str, Any]:
+    """Process a notice deadline reminder job.
+
+    Payload:
+    - notice_id: str
+    - title: str (optional)
+    - deadline: str (ISO format or date string)
+    - days_remaining: int (e.g. 1, 3, 7)
+    - recipient_user_ids: list[str] (or recipients resolved by ward)
+    - status: str (must be 'published'; skip if draft or archived)
+    """
+    notice_id: str = job.payload["notice_id"]
+    status: str = job.payload.get("status", "published")
+
+    # Strictly never notify for unpublished drafts
+    if status != "published":
+        return {
+            "status": "skipped",
+            "reason": "notice_not_published",
+            "notice_id": notice_id,
+        }
+
+    read_service = notice_read_service or get_notice_read_service()
+    meta = read_service.get_notice(notice_id)
+    if meta and meta.status != "published":
+        return {
+            "status": "skipped",
+            "reason": "notice_not_published_in_p3",
+            "notice_id": notice_id,
+        }
+
+    title: str = meta.title if meta else job.payload.get("title", "Civic Notice")
+    days_remaining: int = job.payload.get("days_remaining", 1)
+    recipients: list[str] = list(job.payload.get("recipient_user_ids") or [])
+
+    if not recipients and meta and meta.ward_number is not None:
+        user_lookup = get_user_lookup_service()
+        recipients = user_lookup.list_users_by_ward(meta.ward_number)
+
+    repo = NotificationRepository(session)
+    notif_service = NotificationService(session)
+
+    delivered_count = 0
+    skipped_count = 0
+
+    target_id = f"deadline-{notice_id}-{days_remaining}d"
+    for r_id in recipients:
+        # Idempotency check: verify whether notification for this milestone was already created
+        existing = repo.find_recent_unread(
+            recipient_id=r_id,
+            type="civic",
+            target_type="notice",
+            target_id=target_id,
+            since=job.created_at - timedelta(hours=24),
+        )
+        if existing:
+            skipped_count += 1
+            continue
+
+        created = notif_service.create_notification(
+            recipient_id=r_id,
+            type="civic",
+            actor_id="system",
+            actor_name="Ward Office",
+            target_type="notice",
+            target_id=target_id,
+            message_prefix="Deadline Approaching:",
+            actor_label="Official Notice",
+            message_middle=f"Deadline approaching for notice '{title}': {days_remaining} day(s) remaining.",
+            target_to=f"/notices/{notice_id}",
+            payload={
+                "notice_id": notice_id,
+                "days_remaining": days_remaining,
+                "deadline": job.payload.get("deadline"),
+                "job_id": job.id,
+            },
+        )
+        if created:
+            delivered_count += 1
+        else:
+            skipped_count += 1
+
+    session.flush()
+    return {
+        "status": "completed",
+        "notice_id": notice_id,
+        "delivered_count": delivered_count,
+        "skipped_count": skipped_count,
+    }
+
+
 def register_notification_jobs(
     job_queue: JobQueueProtocol,
     get_session: Callable[[], Session],
@@ -148,5 +251,16 @@ def register_notification_jobs(
     def _dispatch_wrapper(job: JobDTO) -> Any:
         return handle_channel_dispatch(job, registry)
 
+    def _deadline_wrapper(job: JobDTO) -> Any:
+        session = get_session()
+        try:
+            res = handle_notice_deadline_reminder(job, session)
+            session.commit()
+            return res
+        except Exception:
+            session.rollback()
+            raise
+
     job_queue.register_handler(JOB_NOTIFICATION_DIGEST, _digest_wrapper)
     job_queue.register_handler(JOB_CHANNEL_DISPATCH, _dispatch_wrapper)
+    job_queue.register_handler(JOB_NOTICE_DEADLINE_REMINDER, _deadline_wrapper)

@@ -113,6 +113,10 @@ class UserLookupProtocol(Protocol):
 
     def search_users(self, query: str, *, limit: int = 10) -> list[UserSearchResultDTO]: ...
 
+    def list_users_by_ward(self, ward_label_or_number: str | int, *, municipality: str | None = None) -> list[str]: ...
+
+    def list_authority_followers(self, authority_id: str) -> list[str]: ...
+
 
 class StubUserLookupService:
     def __init__(self) -> None:
@@ -120,9 +124,12 @@ class StubUserLookupService:
             UserSearchResultDTO(id="u-ward-chair", name="Ward Chairperson Ram", ward_label="Ward 4", role="official"),
             UserSearchResultDTO(id="u-civic-lead", name="Sita Sharma", ward_label="Ward 3", role="citizen"),
         ]
+        self._followers: dict[str, list[str]] = {}
 
-    def seed(self, users: list[UserSearchResultDTO]) -> None:
+    def seed(self, users: list[UserSearchResultDTO], followers: dict[str, list[str]] | None = None) -> None:
         self._users = list(users)
+        if followers:
+            self._followers = dict(followers)
 
     def search_users(self, query: str, *, limit: int = 10) -> list[UserSearchResultDTO]:
         q = query.strip().lower()
@@ -133,6 +140,17 @@ class StubUserLookupService:
             for u in self._users
             if q in u.name.lower() or (u.ward_label and q in u.ward_label.lower())
         ][:limit]
+
+    def list_users_by_ward(self, ward_label_or_number: str | int, *, municipality: str | None = None) -> list[str]:
+        target = f"ward {ward_label_or_number}".lower() if isinstance(ward_label_or_number, int) else str(ward_label_or_number).lower()
+        return [
+            u.id
+            for u in self._users
+            if u.ward_label and (target in u.ward_label.lower() or u.ward_label.lower() in target)
+        ]
+
+    def list_authority_followers(self, authority_id: str) -> list[str]:
+        return list(self._followers.get(authority_id, []))
 
 
 _stub_user_lookup = StubUserLookupService()
@@ -285,6 +303,7 @@ class StubPostService:
                     or p.community_id == source_id
                     or "government" in (p.category or "")
                 )
+                and p.visibility != "draft"
             ][:limit]
         return []
 
@@ -364,6 +383,8 @@ class StubPostService:
         q = query.strip().lower()
         results: list[CanonicalPostDTO] = []
         for post in self._posts:
+            if post.visibility == "draft":
+                continue
             if category and category != "all" and post.category != category:
                 continue
             if province and post.province != province:
@@ -766,3 +787,80 @@ _default_storage = StubStorageService()
 
 def get_storage_service() -> StorageServiceProtocol:
     return _default_storage
+
+
+# ---------------------------------------------------------------------------
+# TODO(contract: notice_read v1)
+# Replace with: from app.services.notices import NoticeReadServiceProtocol, NoticeMetadataDTO
+# ---------------------------------------------------------------------------
+@dataclass(slots=True)
+class NoticeMetadataDTO:
+    """Read-only civic notice projection expected from Person 3's Government Notices domain."""
+
+    id: str
+    reference_number: str
+    title: str
+    description: str
+    issuing_authority: str
+    department: str | None = None
+    category: str = "announcement"
+    priority: str = "normal"  # normal, important, urgent
+    published_date: str | None = None
+    expiry_date: str | None = None
+    ward_number: int | None = None
+    status: str = "published"  # "published", "draft", "archived"
+    is_demo: bool = False
+    attachments_count: int = 0
+
+
+class NoticeReadServiceProtocol(Protocol):
+    """Protocol for Person 3's read-only notice query contract.
+
+    TODO(contract: notice_read v1): Replace with Person 3's NoticeReadService.
+    """
+
+    def get_notice(self, notice_id: str) -> NoticeMetadataDTO | None: ...
+
+    def get_published_notices(
+        self,
+        *,
+        ward_number: int | None = None,
+        limit: int = 20,
+    ) -> list[NoticeMetadataDTO]: ...
+
+
+class StubNoticeReadService:
+    """In-memory fake for Person 3's NoticeReadService until Person 3 delivers it."""
+
+    def __init__(self) -> None:
+        self._notices: dict[str, NoticeMetadataDTO] = {}
+
+    def seed(self, notices: list[NoticeMetadataDTO]) -> None:
+        for n in notices:
+            self._notices[n.id] = n
+
+    def get_notice(self, notice_id: str) -> NoticeMetadataDTO | None:
+        return self._notices.get(notice_id)
+
+    def get_published_notices(
+        self,
+        *,
+        ward_number: int | None = None,
+        limit: int = 20,
+    ) -> list[NoticeMetadataDTO]:
+        # Strictly never return unpublished drafts
+        results = [
+            n
+            for n in self._notices.values()
+            if n.status == "published"
+            and (ward_number is None or n.ward_number == ward_number)
+        ]
+        return results[:limit]
+
+
+_default_notice_read = StubNoticeReadService()
+
+
+def get_notice_read_service() -> NoticeReadServiceProtocol:
+    return _default_notice_read
+

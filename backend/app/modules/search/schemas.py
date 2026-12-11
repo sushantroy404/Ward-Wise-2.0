@@ -60,6 +60,18 @@ class SearchPostResult(BaseModel):
     created_at: str
     like_count: int = 0
     comment_count: int = 0
+    category: str | None = None
+
+
+class SearchNoticeResult(BaseModel):
+    id: str
+    title: str | None = None
+    content: str
+    author_name: str
+    location_label: str | None = None
+    created_at: str
+    category: str = "government_notice"
+    media_url: str | None = None
 
 
 class UnifiedSearchResponse(BaseModel):
@@ -69,6 +81,7 @@ class UnifiedSearchResponse(BaseModel):
     events: list[SearchEventResult] = Field(default_factory=list)
     users: list[SearchUserResult] = Field(default_factory=list)
     posts: list[SearchPostResult] = Field(default_factory=list)
+    notices: list[SearchNoticeResult] = Field(default_factory=list)
 
 
 class SuggestionItem(BaseModel):

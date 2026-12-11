@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Protocol
 
+from app.services.p2_contracts import get_user_lookup_service
+
 
 @dataclass(slots=True)
 class DomainEvent:
@@ -360,12 +362,34 @@ def setup_notification_event_handlers(
     # -------------------------------------------------------------------------
 
     def on_notice_published(evt: DomainEvent) -> None:
+        # Strictly never notify for unpublished drafts
+        status = evt.payload.get("status", "published")
+        is_published = evt.payload.get("is_published", True)
+        if status != "published" or not is_published:
+            return
+
         notice_id = evt.payload.get("notice_id")
+        if not notice_id:
+            return
+
         title = evt.payload.get("title", "Official Notice")
-        recipients = evt.payload.get("recipient_user_ids", [])
         issuer = evt.payload.get("issuer_name", "Ward Office")
+        ward_number = evt.payload.get("ward_number")
+        authority_id = evt.payload.get("authority_id") or evt.actor_id
+
+        # Resolve recipients: explicit list, or resolve by ward/authority
+        recipients = list(evt.payload.get("recipient_user_ids") or [])
+        if not recipients:
+            user_lookup = get_user_lookup_service()
+            if ward_number is not None:
+                recipients.extend(user_lookup.list_users_by_ward(ward_number))
+            if authority_id:
+                recipients.extend(user_lookup.list_authority_followers(authority_id))
+            recipients = list(dict.fromkeys(recipients))  # Deduplicate
 
         for recipient_id in recipients:
+            if recipient_id == evt.actor_id:
+                continue
             notification_service.create_notification(
                 recipient_id=recipient_id,
                 type="civic",
@@ -378,6 +402,51 @@ def setup_notification_event_handlers(
                 message_middle=f"{issuer} issued a new civic notice: '{title}'.",
                 target_to=f"/notices/{notice_id}",
                 payload=evt.payload,
+            )
+
+    def on_notice_deadline_approaching(evt: DomainEvent) -> None:
+        # Strictly never notify for unpublished drafts
+        status = evt.payload.get("status", "published")
+        is_published = evt.payload.get("is_published", True)
+        if status != "published" or not is_published:
+            return
+
+        notice_id = evt.payload.get("notice_id")
+        if not notice_id:
+            return
+
+        title = evt.payload.get("title", "Official Notice")
+        days_remaining = evt.payload.get("days_remaining", 1)
+        issuer = evt.payload.get("issuer_name", "Ward Office")
+        ward_number = evt.payload.get("ward_number")
+        authority_id = evt.payload.get("authority_id") or evt.actor_id
+
+        recipients = list(evt.payload.get("recipient_user_ids") or [])
+        if not recipients:
+            user_lookup = get_user_lookup_service()
+            if ward_number is not None:
+                recipients.extend(user_lookup.list_users_by_ward(ward_number))
+            if authority_id:
+                recipients.extend(user_lookup.list_authority_followers(authority_id))
+            recipients = list(dict.fromkeys(recipients))
+
+        target_id = f"deadline-{notice_id}-{days_remaining}d"
+        for recipient_id in recipients:
+            if recipient_id == evt.actor_id:
+                continue
+            notification_service.create_notification(
+                recipient_id=recipient_id,
+                type="civic",
+                actor_id=evt.actor_id,
+                actor_name=issuer,
+                target_type="notice",
+                target_id=target_id,
+                message_prefix="Deadline Approaching:",
+                actor_label="Civic Notice",
+                message_middle=f"Deadline approaching for notice '{title}': {days_remaining} day(s) remaining.",
+                target_to=f"/notices/{notice_id}",
+                payload=evt.payload,
+                grouping_window_seconds=86400,
             )
 
     # -------------------------------------------------------------------------
@@ -399,3 +468,4 @@ def setup_notification_event_handlers(
     bus.subscribe("post.commented", on_post_commented)
     bus.subscribe("post.reaction", on_post_reaction)
     bus.subscribe("notice.published", on_notice_published)
+    bus.subscribe("notice.deadline_approaching", on_notice_deadline_approaching)

@@ -200,6 +200,28 @@ class SearchService:
             return []
         return self.user_lookup.search_users(q, limit=limit)
 
+    def search_notices(
+        self,
+        query: str,
+        *,
+        province: str | None = None,
+        limit: int = 10,
+    ) -> list[CanonicalPostDTO]:
+        """Search published government notices exclusively via Person 1's canonical PostService hook."""
+        q = normalize_query(query)
+        if len(q) < 2 or not self.post_service:
+            return []
+
+        # Strictly query PostService search hook with category="government_notice"
+        results = self.post_service.search_posts(
+            q,
+            province=province,
+            category="government_notice",
+            limit=limit,
+        )
+        # Ensure unpublished drafts are never leaked
+        return [p for p in results if p.visibility != "draft"]
+
     def suggest(
         self,
         query: str,
@@ -207,7 +229,7 @@ class SearchService:
         limit: int = 10,
         viewer: AuthenticatedUser | None = None,
     ) -> list[dict[str, Any]]:
-        """Instant autocomplete suggestions across communities, events, and users."""
+        """Instant autocomplete suggestions across communities, events, users, and notices."""
         q = normalize_query(query)
         if len(q) < 2:
             return []
@@ -247,7 +269,7 @@ class SearchService:
 
         # 3. User suggestions
         if len(suggestions) < limit and self.user_lookup:
-            users = self.search_users(q, limit=limit - len(suggestions))
+            users = self.search_users(q, limit=min(slot_per_domain, limit - len(suggestions)))
             for u in users:
                 suggestions.append(
                     {
@@ -258,6 +280,22 @@ class SearchService:
                         "category": u.role,
                         "subtitle": f"{u.role.title()} · {u.ward_label or 'Citizen'}",
                         "url": f"/profile/{u.id}",
+                    }
+                )
+
+        # 4. Notice suggestions (via PostService search hook)
+        if len(suggestions) < limit and self.post_service:
+            notices = self.search_notices(q, limit=limit - len(suggestions))
+            for n in notices:
+                suggestions.append(
+                    {
+                        "type": "notice",
+                        "id": n.id,
+                        "title": n.content[:60],
+                        "slug": None,
+                        "category": "government_notice",
+                        "subtitle": f"Notice · {n.author_name}",
+                        "url": f"/notices/{n.id}",
                     }
                 )
 
@@ -275,7 +313,7 @@ class SearchService:
         """Unified cross-domain search across Communities, Events, Users, and Posts."""
         q = normalize_query(query)
         if len(q) < 2:
-            return {"communities": [], "events": [], "users": [], "posts": []}
+            return {"communities": [], "events": [], "users": [], "posts": [], "notices": []}
 
         communities = self.search_communities(
             q,
@@ -294,17 +332,23 @@ class SearchService:
         users = self.search_users(q, limit=limit_per_domain)
 
         posts: list[CanonicalPostDTO] = []
+        notices: list[CanonicalPostDTO] = []
         if self.post_service:
-            posts = self.post_service.search_posts(
+            raw_posts = self.post_service.search_posts(
                 q,
                 province=province,
                 category=category,
                 limit=limit_per_domain,
             )
+            posts = [p for p in raw_posts if p.visibility != "draft"]
+            notices = [p for p in posts if p.category == "government_notice"]
+            if not notices and (category is None or category in ("all", "government_notice", "civic")):
+                notices = self.search_notices(q, province=province, limit=limit_per_domain)
 
         return {
             "communities": communities,
             "events": events,
             "users": users,
             "posts": posts,
+            "notices": notices,
         }

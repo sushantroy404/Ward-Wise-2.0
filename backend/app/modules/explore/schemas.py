@@ -68,6 +68,13 @@ class GovernmentNoticeItem(BaseModel):
     location_label: str | None = None
     created_at: datetime
     media_url: str | None = None
+    # P3 notice metadata enrichment
+    reference_number: str | None = None
+    priority: str | None = "normal"
+    category: str | None = None
+    expiry_date: str | None = None
+    ward_number: int | None = None
+    department: str | None = None
 
 
 class ExploreResponse(BaseModel):

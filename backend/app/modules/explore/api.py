@@ -15,8 +15,10 @@ from app.modules.explore.schemas import ExploreResponse
 from app.modules.explore.service import ExploreService
 from app.services.p2_contracts import (
     AuthenticatedUser,
+    NoticeReadServiceProtocol,
     PostServiceProtocol,
     get_db,
+    get_notice_read_service,
     get_optional_user,
     get_post_service,
 )
@@ -38,12 +40,17 @@ def get_explore_feed_endpoint(
     db: Session = Depends(get_db_session),
     viewer: AuthenticatedUser | None = Depends(get_optional_user),
     post_service: PostServiceProtocol = Depends(get_post_service),
+    notice_read_service: NoticeReadServiceProtocol = Depends(get_notice_read_service),
 ) -> ExploreResponse:
     """Aggregated Explore discovery feed featuring trending communities, upcoming events,
 
     ward-tailored suggestions, and official government notices.
     """
-    service = ExploreService(db, post_service=post_service)
+    service = ExploreService(
+        db,
+        post_service=post_service,
+        notice_read_service=notice_read_service,
+    )
     payload = service.get_explore_feed(
         viewer=viewer,
         category=category,
