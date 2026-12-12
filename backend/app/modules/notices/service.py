@@ -127,7 +127,16 @@ class NoticeService:
 
         # Save via storage service
         saved = await storage_service.save_file(file, subfolder="notices")
-        storage_path = saved.get("path") or saved.get("url") or f"notices/{file.filename}"
+        rel_path = saved.get("path") or saved.get("key")
+        if not rel_path and saved.get("url"):
+            from backend.app.core.config import settings
+            url_val = saved["url"]
+            prefix = f"{settings.STATIC_UPLOADS_URL}/"
+            if url_val.startswith(prefix):
+                rel_path = url_val[len(prefix):]
+            else:
+                rel_path = url_val.lstrip("/")
+        storage_path = rel_path or f"notices/{file.filename}"
 
         doc = NoticeDocument(
             filename=file.filename or "notice.pdf",
@@ -493,7 +502,7 @@ class NoticeService:
         )
         canonical_post = await post_service.create_post(
             db=db,
-            source_type="notice",
+            source_type="government_notice",
             source_id=draft.id,
             author=publisher,
             payload=post_payload,
