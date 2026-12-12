@@ -128,6 +128,25 @@ class FakeProvider:
         if self.should_fail:
             raise RuntimeError("FakeProvider configured to fail")
 
+        if extraction_schema.__name__ in self.custom_responses:
+            data = self.custom_responses[extraction_schema.__name__]
+            return extraction_schema.model_validate(data)
+
+        if extraction_schema.__name__ == "GeminiVisionOCRSchema":
+            return extraction_schema(
+                pages=[
+                    {
+                        "page_number": 1,
+                        "extracted_text": "श्री काठमाडौँ महानगरपालिका वडा नं. ४ कार्यालयको सूचना",
+                        "estimated_confidence": 0.95,
+                    }
+                ],
+                full_document_text="श्री काठमाडौँ महानगरपालिका वडा नं. ४ कार्यालयको सूचना",
+                primary_language="ne",
+                overall_confidence=0.95,
+                warnings=[],
+            )
+
         if extraction_schema == NoticeExtractionResultSchema:
             return extraction_schema(
                 title_nepali=FieldExtractionConfidence(value="आकस्मिक वडा भेला सम्बन्धी सूचना", confidence=0.98),

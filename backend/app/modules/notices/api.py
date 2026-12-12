@@ -29,7 +29,7 @@ from backend.app.modules.notices.schemas import (
 from backend.app.modules.notices.service import notice_service
 from backend.app.services.post_service import PostService
 
-router = APIRouter(prefix="/notices", tags=["Government Notices (Domain Service)"])
+router = APIRouter(tags=["Government Notices"])
 
 storage_service = StorageService()
 post_service = PostService()
@@ -62,6 +62,16 @@ async def upload_notice_document(
         storage_service=storage_service,
         request_id=x_request_id,
     )
+    # Standardize OCR processing on persistent JobQueue
+    from backend.app.services.job_queue import JobQueue
+
+    q = JobQueue(db)
+    await q.enqueue(
+        "notice.process_document",
+        {"notice_document_id": doc.id, "version": 1},
+        idempotency_key=f"ocr-{doc.id}-v1",
+        request_id=x_request_id,
+    )
     await db.commit()
     return NoticeDocumentUploadResponse(
         document_id=doc.id,
@@ -85,24 +95,29 @@ async def upload_notice_document(
 )
 async def process_ocr(
     document_id: str,
-    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
     x_request_id: Optional[str] = Header(None),
 ) -> NoticeExtractionStartResponse:
-    doc = await notice_service.start_processing(
-        db=db,
-        document_id=document_id,
-        actor=current_user,
-        job_queue=background_jobs,
-        event_bus=event_bus,
-        background_tasks=background_tasks,
-        ocr_task_fn=_dummy_ocr_task,
+    from backend.app.services.job_queue import JobQueue
+
+    res = await db.execute(
+        select(NoticeDocument).where(NoticeDocument.id == document_id, NoticeDocument.is_deleted == False)
+    )
+    doc = res.scalar_one_or_none()
+    if not doc:
+        raise NotFoundException("NoticeDocument not found")
+
+    q = JobQueue(db)
+    job_id = await q.enqueue(
+        "notice.process_document",
+        {"notice_document_id": doc.id, "version": 1},
+        idempotency_key=f"ocr-{doc.id}-v1",
         request_id=x_request_id,
     )
     await db.commit()
     return NoticeExtractionStartResponse(
-        job_id=f"job_{doc.id}",
+        job_id=job_id,
         document_id=doc.id,
         status="processing",
     )
@@ -298,13 +313,16 @@ async def list_notices(
     offset: int = 0,
     db: AsyncSession = Depends(get_db),
 ):
-    """List government notices with optional status, ward, and authority filters."""
+    """List published government notices with optional ward and authority filters."""
     from sqlalchemy import select
     from backend.app.modules.notices.models import GovernmentNotice
 
-    stmt = select(GovernmentNotice).where(GovernmentNotice.is_deleted == False)
-    if status:
-        stmt = stmt.where(GovernmentNotice.status == status)
+    # Public listing must only return published notices; ignore any non-published status filter.
+    stmt = (
+        select(GovernmentNotice)
+        .where(GovernmentNotice.is_deleted == False)
+        .where(GovernmentNotice.status == "published")
+    )
     if ward_number is not None:
         stmt = stmt.where(GovernmentNotice.ward_number == ward_number)
     if authority:
@@ -384,7 +402,9 @@ async def get_notice_document(
 async def get_notice_extraction(
     notice_id: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(
+        require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)
+    ),
 ):
     """Get latest extraction result (text per page, fields, confidence, warnings)."""
     from sqlalchemy import select

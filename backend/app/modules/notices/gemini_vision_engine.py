@@ -54,11 +54,15 @@ class GeminiVisionEngine:
     async def extract(
         self,
         document_bytes_or_stream: DocumentInput,
-        mime: str,
+        mime: Optional[str] = None,
         languages: Optional[List[str]] = None,
+        *,
+        content_type: Optional[str] = None,
+        **kwargs: Any,
     ) -> OCRDocumentResult:
         doc_bytes = _read_bytes(document_bytes_or_stream)
-        clean_mime = mime.lower().split(";")[0].strip()
+        effective_mime = content_type or mime or "application/pdf"
+        clean_mime = effective_mime.lower().split(";")[0].strip()
 
         prompt = (
             "You are an expert OCR engine for official government notices in Nepal. "
@@ -109,11 +113,4 @@ class GeminiVisionEngine:
 
         except Exception as e:
             logger.error(f"Gemini Vision extraction failed: {str(e)}")
-            return OCRDocumentResult(
-                pages=[],
-                raw_text="",
-                overall_confidence=0.0,
-                engine_name="GeminiVisionEngine",
-                pages_count=0,
-                warnings=[f"Gemini Vision error: {str(e)}"],
-            )
+            raise
