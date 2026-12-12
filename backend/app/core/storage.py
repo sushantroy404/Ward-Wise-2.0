@@ -55,6 +55,8 @@ class StorageService:
             "filename": unique_name,
             "original_name": filename,
             "url": url,
+            "path": rel_path,
+            "key": rel_path,
             "size": total_bytes,
             "content_type": file.content_type or "application/octet-stream",
             "subfolder": subfolder,
