@@ -44,6 +44,9 @@ import type { CommunityShortcut, LocalPulseItem, UserSummary } from '@/types/com
 import { GeminiInsightsPage } from '@/features/gemini-insights';
 import { HelloSarkarPage } from '@/features/hello-sarkar';
 import { GovernmentNoticesPage, NoticeDetailPage } from '@/features/government-notices';
+import { AdminDashboardPage } from '@/features/admin';
+import { AuthProvider, LoginPage, ProtectedRoute } from '@/features/auth';
+import { ADMIN_ROLES } from '@/types/auth';
 import { SIDEBAR_NAV_ITEMS, TOP_NAV_ITEMS } from './navigation';
 import { RoutePlaceholder } from './RoutePlaceholder';
 import { ROUTES } from './routes';
@@ -275,12 +278,15 @@ export function AppRoutes() {
           element={<ConnectedNoticeDetailPage />}
         />
         <Route
+          path={ROUTES.login}
+          element={<LoginPage />}
+        />
+        <Route
           path={ROUTES.admin}
           element={
-            <RoutePlaceholder
-              title="Admin"
-              ownerNote="Reserved route for Admin feature implementation."
-            />
+            <ProtectedRoute allowedRoles={ADMIN_ROLES}>
+              <AdminDashboardPage />
+            </ProtectedRoute>
           }
         />
         <Route
@@ -300,7 +306,8 @@ export function AppRoutes() {
 export function App() {
   return (
     <ThemeProvider>
-      <BrowserRouter>
+      <AuthProvider>
+        <BrowserRouter>
         <HomeFeedProvider>
           <CommunitiesProvider>
             <ExploreProvider>
@@ -317,6 +324,7 @@ export function App() {
           </CommunitiesProvider>
         </HomeFeedProvider>
       </BrowserRouter>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

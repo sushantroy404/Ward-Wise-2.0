@@ -29,7 +29,7 @@ from backend.app.modules.notices.schemas import (
 from backend.app.modules.notices.service import notice_service
 from backend.app.services.post_service import PostService
 
-router = APIRouter(prefix="/notices", tags=["Government Notices (Domain Service)"])
+router = APIRouter(tags=["Government Notices"])
 
 storage_service = StorageService()
 post_service = PostService()
@@ -298,13 +298,16 @@ async def list_notices(
     offset: int = 0,
     db: AsyncSession = Depends(get_db),
 ):
-    """List government notices with optional status, ward, and authority filters."""
+    """List published government notices with optional ward and authority filters."""
     from sqlalchemy import select
     from backend.app.modules.notices.models import GovernmentNotice
 
-    stmt = select(GovernmentNotice).where(GovernmentNotice.is_deleted == False)
-    if status:
-        stmt = stmt.where(GovernmentNotice.status == status)
+    # Public listing must only return published notices; ignore any non-published status filter.
+    stmt = (
+        select(GovernmentNotice)
+        .where(GovernmentNotice.is_deleted == False)
+        .where(GovernmentNotice.status == "published")
+    )
     if ward_number is not None:
         stmt = stmt.where(GovernmentNotice.ward_number == ward_number)
     if authority:
@@ -384,7 +387,9 @@ async def get_notice_document(
 async def get_notice_extraction(
     notice_id: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(
+        require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)
+    ),
 ):
     """Get latest extraction result (text per page, fields, confidence, warnings)."""
     from sqlalchemy import select

@@ -13,5 +13,6 @@ export const ROUTES = {
   helloSarkar: '/hello-sarkar',
   governmentNotices: '/notices',
   noticeDetail: '/notices/:id',
+  login: '/login',
   admin: '/admin',
 } as const;
