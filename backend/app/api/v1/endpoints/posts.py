@@ -1,13 +1,16 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.dependencies import get_current_user, get_current_user_optional, get_db
-from backend.app.models.user import User
-from backend.app.schemas.common import MessageResponse, ResponseEnvelope
+from backend.app.core.exceptions import BadRequestException, ForbiddenException
+from backend.app.models.post import PostSourceType
+from backend.app.models.user import User, UserRole
+from backend.app.schemas.common import MessageResponse
 from backend.app.schemas.post import PostCreate, PostResponse, PostUpdate
-from backend.app.schemas.reaction import ReactionCreate, ReactionToggleResponse, SavedPostToggleResponse
+from backend.app.schemas.reaction import SavedPostToggleResponse
 from backend.app.schemas.report import ReportPostRequest, ReportPostResponse
 from backend.app.services.post_service import post_service
+from backend.app.services.visibility_resolver import visibility_resolver
 
 router = APIRouter()
 
@@ -18,11 +21,32 @@ async def create_post(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a new post."""
+    """Create a new post (enforces domain authorization for non-global sources)."""
+    actual_source_id = post_in.source_id or post_in.community_id
+    if post_in.source_type == PostSourceType.GOVERNMENT_NOTICE:
+        if current_user.role not in (
+            UserRole.SUPER_ADMIN,
+            UserRole.MUNICIPALITY_ADMIN,
+            UserRole.WARD_OFFICIAL,
+        ):
+            raise ForbiddenException("Not authorized to create government notice posts")
+    elif post_in.source_type in (PostSourceType.COMMUNITY, PostSourceType.EVENT):
+        if not actual_source_id:
+            raise BadRequestException(f"source_id is required for {post_in.source_type.value} posts")
+        if current_user.role not in (UserRole.SUPER_ADMIN, UserRole.MUNICIPALITY_ADMIN):
+            can_access = await visibility_resolver.can_view(
+                db=db,
+                source_type=post_in.source_type.value,
+                source_id=actual_source_id,
+                viewer=current_user,
+            )
+            if not can_access:
+                raise ForbiddenException("Not authorized to post to this source")
+
     post = await post_service.create_post(
         db=db,
         source_type=post_in.source_type,
-        source_id=post_in.source_id or post_in.community_id,
+        source_id=actual_source_id,
         author=current_user,
         payload=post_in,
         system=False,
@@ -72,19 +96,6 @@ async def restore_post(
     """Restore a soft-deleted post."""
     post = await post_service.restore_post(db, post_id, current_user)
     return await post_service.format_post(db, post, current_user=current_user)
-
-
-@router.post("/{post_id}/reactions", response_model=ReactionToggleResponse)
-async def toggle_post_reaction(
-    post_id: str,
-    reaction_in: Optional[ReactionCreate] = None,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """React or toggle reaction on a post."""
-    rtype = reaction_in.reaction_type if reaction_in else "like"
-    is_active, count = await post_service.react(db, post_id, current_user, reaction_type=rtype)
-    return ReactionToggleResponse(isLiked=is_active, likeCount=count, reactionType=rtype)
 
 
 @router.post("/{post_id}/save", response_model=SavedPostToggleResponse)

@@ -1,7 +1,7 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from backend.app.core.dependencies import get_current_user, get_db
+from backend.app.core.dependencies import get_current_user, get_current_user_optional, get_db
 from backend.app.models.user import User
 from backend.app.schemas.comment import CommentCreate, CommentResponse
 from backend.app.schemas.common import MessageResponse, PaginatedResponse
@@ -26,10 +26,13 @@ async def list_comments(
     post_id: str,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
+    current_user: Optional[User] = Depends(get_current_user_optional),
     db: AsyncSession = Depends(get_db),
 ):
     """List paginated comments for a post."""
-    items, total = await comment_service.get_comments_for_post(db, post_id, page, page_size)
+    items, total = await comment_service.get_comments_for_post(
+        db, post_id, page, page_size, viewer=current_user
+    )
     has_next = (page * page_size) < total
 
     return PaginatedResponse[CommentResponse](

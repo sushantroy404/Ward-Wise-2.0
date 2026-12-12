@@ -164,6 +164,17 @@ class PostService:
     ) -> PostResponse:
         post = await self.get_by_id(db, post_id)
 
+        if post.status == PostStatus.REMOVED:
+            raise NotFoundException("Post not found")
+        if post.status == PostStatus.DRAFT:
+            is_author = viewer is not None and post.author_id == viewer.id
+            is_admin = viewer is not None and viewer.role in (
+                UserRole.SUPER_ADMIN,
+                UserRole.MUNICIPALITY_ADMIN,
+            )
+            if not (is_author or is_admin):
+                raise ForbiddenException("You do not have permission to view this draft post")
+
         # Check visibility resolver
         can_see = await visibility_resolver.can_view(
             db=db,
@@ -177,8 +188,53 @@ class PostService:
 
         return await self.format_post(db, post, viewer)
 
-    async def format_post(
-        self, db: AsyncSession, post: Post, current_user: Optional[User] = None
+    async def format_posts_batch(
+        self, db: AsyncSession, posts: List[Post], current_user: Optional[User] = None
+    ) -> List[PostResponse]:
+        """Format a list of posts without N+1 queries for reactions or saved state."""
+        if not posts:
+            return []
+
+        post_ids = [p.id for p in posts]
+        liked_post_ids: set[str] = set()
+        saved_post_ids: set[str] = set()
+
+        if current_user:
+            like_res = await db.execute(
+                select(Reaction.post_id).where(
+                    Reaction.post_id.in_(post_ids),
+                    Reaction.user_id == current_user.id,
+                )
+            )
+            liked_post_ids = {pid for pid in like_res.scalars().all() if pid}
+
+            saved_res = await db.execute(
+                select(SavedPost.post_id).where(
+                    SavedPost.post_id.in_(post_ids),
+                    SavedPost.user_id == current_user.id,
+                )
+            )
+            saved_post_ids = {pid for pid in saved_res.scalars().all() if pid}
+
+        results: List[PostResponse] = []
+        for post in posts:
+            results.append(
+                await self._build_post_response(
+                    db,
+                    post,
+                    is_liked=post.id in liked_post_ids,
+                    is_saved=post.id in saved_post_ids,
+                )
+            )
+        return results
+
+    async def _build_post_response(
+        self,
+        db: AsyncSession,
+        post: Post,
+        *,
+        is_liked: bool,
+        is_saved: bool,
     ) -> PostResponse:
         author_summary = None
         if post.author:
@@ -206,22 +262,6 @@ class PostService:
                 avatarUrl=None,
                 profileTo=None,
             )
-
-        is_liked = False
-        is_saved = False
-
-        if current_user:
-            like_stmt = select(func.count(Reaction.id)).where(
-                Reaction.post_id == post.id, Reaction.user_id == current_user.id
-            )
-            like_res = await db.execute(like_stmt)
-            is_liked = (like_res.scalar_one() or 0) > 0
-
-            saved_stmt = select(func.count(SavedPost.id)).where(
-                SavedPost.post_id == post.id, SavedPost.user_id == current_user.id
-            )
-            saved_res = await db.execute(saved_stmt)
-            is_saved = (saved_res.scalar_one() or 0) > 0
 
         media = None
         if post.media_url:
@@ -274,6 +314,12 @@ class PostService:
             createdAtLabel=format_relative_time(post.created_at),
             updatedAt=post.updated_at,
         )
+
+    async def format_post(
+        self, db: AsyncSession, post: Post, current_user: Optional[User] = None
+    ) -> PostResponse:
+        items = await self.format_posts_batch(db, [post], current_user=current_user)
+        return items[0]
 
     async def update_post(
         self, db: AsyncSession, post_id: str, user: User, post_in: PostUpdate
@@ -358,57 +404,18 @@ class PostService:
     async def react(
         self, db: AsyncSession, post_id: str, user: User, reaction_type: str = "like"
     ) -> Tuple[bool, int]:
-        """React to a post (toggle reaction)."""
-        post = await self.get_by_id(db, post_id)
+        """React to a post (delegates to canonical ReactionService)."""
+        from backend.app.services.reaction_service import reaction_service
 
-        stmt = select(Reaction).where(
-            Reaction.post_id == post_id,
-            Reaction.user_id == user.id,
-            Reaction.reaction_type == reaction_type,
+        return await reaction_service.toggle_post_like(
+            db, post_id, user, reaction_type=reaction_type
         )
-        res = await db.execute(stmt)
-        existing = res.scalar_one_or_none()
-
-        if existing:
-            await db.delete(existing)
-            if reaction_type == "like" and post.like_count > 0:
-                post.like_count -= 1
-            is_active = False
-        else:
-            new_reaction = Reaction(
-                post_id=post_id,
-                user_id=user.id,
-                reaction_type=reaction_type,
-            )
-            db.add(new_reaction)
-            if reaction_type == "like":
-                post.like_count += 1
-            is_active = True
-
-        await db.commit()
-        await db.refresh(post)
-        return is_active, post.like_count
 
     async def save(self, db: AsyncSession, post_id: str, user: User) -> bool:
-        """Toggle saved status of a post."""
-        post = await self.get_by_id(db, post_id)
+        """Toggle saved status of a post (delegates to canonical ReactionService)."""
+        from backend.app.services.reaction_service import reaction_service
 
-        stmt = select(SavedPost).where(
-            SavedPost.post_id == post_id, SavedPost.user_id == user.id
-        )
-        res = await db.execute(stmt)
-        existing = res.scalar_one_or_none()
-
-        if existing:
-            await db.delete(existing)
-            is_saved = False
-        else:
-            new_saved = SavedPost(post_id=post_id, user_id=user.id)
-            db.add(new_saved)
-            is_saved = True
-
-        await db.commit()
-        return is_saved
+        return await reaction_service.toggle_save_post(db, post_id, user)
 
     async def report_post(
         self, db: AsyncSession, post_id: str, user: User, reason: str, details: Optional[str] = None
@@ -484,42 +491,48 @@ class PostService:
             if filters.cursor and not cursor:
                 cursor = filters.cursor
 
-        # Stable cursor filtering
-        if cursor:
-            cursor_data = decode_feed_cursor(cursor)
-            if cursor_data:
-                cursor_dt, cursor_id = cursor_data
-                query = query.where(
-                    or_(
-                        Post.created_at < cursor_dt,
-                        (Post.created_at == cursor_dt) & (Post.id < cursor_id),
-                    )
-                )
-
-        query = query.order_by(Post.created_at.desc(), Post.id.desc())
-
-        # Over-fetch by 2x limit to allow in-memory resolver filtering without breaking page size
-        fetch_limit = limit * 2 + 1
-        query = query.limit(fetch_limit)
-
-        result = await db.execute(query)
-        candidates = result.scalars().all()
-
-        # Filter candidates via visibility_resolver
+        # Fetch batches with advancing cursor until limit + 1 visible posts or DB exhausted
+        batch_size = max(limit * 2, 20)
         visible_posts: List[Post] = []
-        for p in candidates:
-            stype = p.source_type.value if hasattr(p.source_type, "value") else str(p.source_type)
-            can_see = await visibility_resolver.can_view(
-                db=db,
-                source_type=stype,
-                source_id=p.source_id,
-                viewer=viewer,
-                post=p,
-            )
-            if can_see:
-                visible_posts.append(p)
-                if len(visible_posts) == limit + 1:
-                    break
+        scan_cursor = cursor
+
+        while len(visible_posts) < limit + 1:
+            batch_query = query
+            if scan_cursor:
+                cursor_data = decode_feed_cursor(scan_cursor)
+                if cursor_data:
+                    cursor_dt, cursor_id = cursor_data
+                    batch_query = batch_query.where(
+                        or_(
+                            Post.created_at < cursor_dt,
+                            (Post.created_at == cursor_dt) & (Post.id < cursor_id),
+                        )
+                    )
+
+            batch_query = batch_query.order_by(Post.created_at.desc(), Post.id.desc()).limit(batch_size)
+            result = await db.execute(batch_query)
+            candidates = result.scalars().all()
+            if not candidates:
+                break
+
+            for p in candidates:
+                stype = p.source_type.value if hasattr(p.source_type, "value") else str(p.source_type)
+                can_see = await visibility_resolver.can_view(
+                    db=db,
+                    source_type=stype,
+                    source_id=p.source_id,
+                    viewer=viewer,
+                    post=p,
+                )
+                if can_see:
+                    visible_posts.append(p)
+                    if len(visible_posts) == limit + 1:
+                        break
+
+            if len(candidates) < batch_size:
+                break
+            last_candidate = candidates[-1]
+            scan_cursor = encode_feed_cursor(last_candidate.created_at, last_candidate.id)
 
         has_more = len(visible_posts) > limit
         page_items = visible_posts[:limit]
@@ -529,7 +542,7 @@ class PostService:
             last_item = page_items[-1]
             next_cursor = encode_feed_cursor(last_item.created_at, last_item.id)
 
-        formatted_items = [await self.format_post(db, p, current_user=viewer) for p in page_items]
+        formatted_items = await self.format_posts_batch(db, page_items, current_user=viewer)
 
         return CursorPaginatedResponse[PostResponse](
             items=formatted_items,
@@ -607,7 +620,7 @@ class PostService:
             last_item = page_items[-1]
             next_cursor = encode_feed_cursor(last_item.created_at, last_item.id)
 
-        formatted_items = [await self.format_post(db, p, current_user=viewer) for p in page_items]
+        formatted_items = await self.format_posts_batch(db, page_items, current_user=viewer)
 
         return CursorPaginatedResponse[PostResponse](
             items=formatted_items,
