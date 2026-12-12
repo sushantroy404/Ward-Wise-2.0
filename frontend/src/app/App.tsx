@@ -44,7 +44,12 @@ import type { CommunityShortcut, LocalPulseItem, UserSummary } from '@/types/com
 import { GeminiInsightsPage } from '@/features/gemini-insights';
 import { HelloSarkarPage } from '@/features/hello-sarkar';
 import { GovernmentNoticesPage, NoticeDetailPage } from '@/features/government-notices';
-import { AdminDashboardPage } from '@/features/admin';
+import {
+  AdminDashboardPage,
+  AdminNoticeQueuePage,
+  AdminNoticeReviewPage,
+  AdminNoticeUploadPage,
+} from '@/features/admin';
 import { AuthProvider, LoginPage, ProtectedRoute } from '@/features/auth';
 import { ADMIN_ROLES } from '@/types/auth';
 import { SIDEBAR_NAV_ITEMS, TOP_NAV_ITEMS } from './navigation';
@@ -286,6 +291,30 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={ADMIN_ROLES}>
               <AdminDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/notices"
+          element={
+            <ProtectedRoute allowedRoles={ADMIN_ROLES}>
+              <AdminNoticeQueuePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/upload"
+          element={
+            <ProtectedRoute allowedRoles={ADMIN_ROLES}>
+              <AdminNoticeUploadPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/notices/:draftId"
+          element={
+            <ProtectedRoute allowedRoles={ADMIN_ROLES}>
+              <AdminNoticeReviewPage />
             </ProtectedRoute>
           }
         />
