@@ -200,6 +200,27 @@ class GovernmentNoticeResponse(GovernmentNoticeBase):
 
     model_config = ConfigDict(from_attributes=True)
 
+    def __getitem__(self, item: str) -> Any:
+        return getattr(self, item)
+
+
+class NoticeAuditEventResponse(BaseModel):
+    """Notice lifecycle audit event for administrative tracing."""
+    id: str
+    notice_id: str
+    actor_id: str
+    from_status: str
+    to_status: str
+    timestamp: datetime
+    reason: Optional[str] = None
+    request_id: Optional[str] = None
+    extra_metadata: Optional[Dict[str, Any]] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+    def __getitem__(self, item: str) -> Any:
+        return getattr(self, item)
+
 
 class NoticeFilterParams(BaseModel):
     """Query parameters for filtering notices."""

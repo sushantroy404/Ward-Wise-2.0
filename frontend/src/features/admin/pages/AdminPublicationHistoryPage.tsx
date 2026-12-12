@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button, Card, Input } from '@/components/common';
 import { AdminLayout } from '../components/AdminLayout';
 import { NoticeStatusBadge } from '../components/NoticeStatusBadge';
-import { listPublishedNotices } from '../adminApi';
+import { getPublishedNotice, listPublishedNotices } from '../adminApi';
 import type { GovernmentNoticeItem, NoticeDraftStatus } from '../types';
 
 export function AdminPublicationHistoryPage() {
@@ -22,7 +22,21 @@ export function AdminPublicationHistoryPage() {
         ward_number: Number.isFinite(parsedWard) ? parsedWard : undefined,
         authority: authorityFilter.trim() || undefined,
       });
-      setNotices(data);
+      // Enrich with individual details to retrieve publisher, published_at, and canonical_post_id
+      const enriched = await Promise.all(
+        data.map(async (item) => {
+          if (item.published_by_user_id && item.published_at) {
+            return item;
+          }
+          try {
+            const detail = await getPublishedNotice(item.id);
+            return { ...item, ...detail };
+          } catch {
+            return item;
+          }
+        }),
+      );
+      setNotices(enriched);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load publication history');
     } finally {
@@ -157,17 +171,23 @@ export function AdminPublicationHistoryPage() {
                         <div className="mt-0.5 text-[11px] font-mono text-[#82928A]">ID: {item.id}</div>
                       </td>
                       <td className="px-4 py-3.5 text-[#1E3D33] font-medium">
-                        Ward {item.ward_number}
+                        Ward {item.ward_number ?? 'All'}
                       </td>
                       <td className="px-4 py-3.5 text-[#5A6B64]">{item.issuer}</td>
                       <td className="px-4 py-3.5">
                         <NoticeStatusBadge status={item.status as NoticeDraftStatus} />
                       </td>
                       <td className="px-4 py-3.5 text-xs font-mono text-[#5A6B64]">
-                        {item.published_by_user_id}
+                        {item.published_by_user_id || '—'}
                       </td>
                       <td className="px-4 py-3.5 text-xs text-[#5A6B64]">
-                        <div>{new Date(item.published_at).toLocaleString()}</div>
+                        <div>
+                          {item.published_at
+                            ? new Date(item.published_at).toLocaleString()
+                            : item.created_at
+                              ? new Date(item.created_at).toLocaleString()
+                              : '—'}
+                        </div>
                         {item.published_date_bs && (
                           <div className="text-[11px] text-[#82928A]">BS: {item.published_date_bs}</div>
                         )}

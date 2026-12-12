@@ -625,10 +625,49 @@ class NoticeService:
         db: AsyncSession,
         notice_id: str,
     ) -> List[NoticeAuditEvent]:
-        """Fetch all audit events for a notice ordered chronologically."""
+        """Fetch all audit events for a notice ordered chronologically, resolving related document/draft IDs."""
+        related_ids = {notice_id}
+
+        # 1. If notice_id is a GovernmentNotice, add its original_document_id
+        notice_res = await db.execute(
+            select(GovernmentNotice).where(GovernmentNotice.id == notice_id)
+        )
+        notice_obj = notice_res.scalar_one_or_none()
+        if notice_obj and notice_obj.original_document_id:
+            related_ids.add(notice_obj.original_document_id)
+
+        # 2. Check if notice_id or any related ID is a NoticeDraft, add linked document
+        draft_res = await db.execute(
+            select(NoticeDraft).where(NoticeDraft.id.in_(related_ids))
+        )
+        for d in draft_res.scalars().all():
+            if d.extraction_id:
+                ext_res = await db.execute(
+                    select(ExtractionResult).where(ExtractionResult.id == d.extraction_id)
+                )
+                ext = ext_res.scalar_one_or_none()
+                if ext and ext.document_id:
+                    related_ids.add(ext.document_id)
+
+        # 3. Check if notice_id is a NoticeDocument, add linked extraction/drafts
+        doc_res = await db.execute(
+            select(NoticeDocument).where(NoticeDocument.id == notice_id)
+        )
+        doc = doc_res.scalar_one_or_none()
+        if doc:
+            ext_res = await db.execute(
+                select(ExtractionResult).where(ExtractionResult.document_id == doc.id)
+            )
+            for ext in ext_res.scalars().all():
+                d_res = await db.execute(
+                    select(NoticeDraft).where(NoticeDraft.extraction_id == ext.id)
+                )
+                for d in d_res.scalars().all():
+                    related_ids.add(d.id)
+
         res = await db.execute(
             select(NoticeAuditEvent)
-            .where(NoticeAuditEvent.notice_id == notice_id)
+            .where(NoticeAuditEvent.notice_id.in_(related_ids))
             .order_by(NoticeAuditEvent.timestamp.asc())
         )
         return list(res.scalars().all())

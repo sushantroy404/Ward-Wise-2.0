@@ -54,9 +54,34 @@ Administrative endpoints require one of:
   - **Auth**: Public
   - **Query Parameters**: `ward_number` (int, optional), `authority` (string, optional), `limit` (int, default 20), `offset` (int, default 0).
   - **Behavior**: Always returns **only** `status == "published"` and `is_deleted == false` notices. Any non-published `status` query parameter is ignored.
+  - **Response `200 OK`** (`List[GovernmentNoticeResponse]`):
+    ```json
+    [
+      {
+        "id": "notice-uuid",
+        "title_nepali": "खानेपानी आपूर्ति सम्बन्धी सूचना",
+        "title_english": "Water Supply Notice",
+        "category": "infrastructure",
+        "ward_number": 3,
+        "issuer": "Ward 3 Office",
+        "published_date_bs": "2081-05-15",
+        "published_date_ad": "2026-08-31T00:00:00Z",
+        "summary_nepali": "सूचना सारांश...",
+        "summary_english": "Notice summary...",
+        "priority": "normal",
+        "status": "published",
+        "original_document_id": "doc-uuid",
+        "published_by_user_id": "user-uuid",
+        "published_at": "2026-08-31T10:00:00Z",
+        "canonical_post_id": "post-uuid",
+        "created_at": "2026-08-31T09:00:00Z",
+        "updated_at": "2026-08-31T10:00:00Z"
+      }
+    ]
+    ```
 - `GET /api/v1/notices/{notice_id}`
   - **Auth**: Public
-  - **Response `200 OK`**: Notice detail object.
+  - **Response `200 OK`** (`GovernmentNoticeResponse`): Complete notice representation matching schema above.
   - **Error Responses**: `404 Not Found`.
 
 ### Administrative Endpoints
@@ -238,3 +263,262 @@ Update draft metadata fields while preserving linked documents and recording cha
   - `404 Not Found`: Draft ID does not exist.
   - `422 Unprocessable Entity`: Invalid fields, unknown extra fields, or pattern/length validation failures.
   - `400 Bad Request`: Attempting to edit a published/approved/archived draft, or attempting arbitrary status mutation via PATCH.
+
+---
+
+## 5. Submit for Review (`POST /api/v1/notices/drafts/{draft_id}/submit-review`)
+
+Submit a staged draft for editorial review.
+
+- **Auth**: `require_role(ward_official, municipality_admin, super_admin)`
+- **Header**: `X-Request-ID` (optional, traced into audit log)
+- **Lifecycle Transition**: Transitions draft status from `"drafted"` or `"rejected"` to `"in_review"`.
+- **Validation**:
+  - Drafts in `"approved"`, `"published"`, or `"archived"` status cannot be submitted for review (`400 Bad Request`).
+  - Draft must belong to the caller's ward if the caller is a `ward_official` (`403 Forbidden`).
+- **Audit & Domain Events**:
+  - Records an immutable `NoticeAuditEvent` with `from_status="drafted"`, `to_status="in_review"`.
+  - Emits domain event `notice.submitted_for_review`.
+- **Response `200 OK`**:
+  ```json
+  {
+    "id": "draft-uuid",
+    "status": "in_review"
+  }
+  ```
+- **Error Responses**:
+  - `401 Unauthorized`: Missing or invalid Bearer token.
+  - `403 Forbidden`: Citizen role, or cross-ward draft submission by ward official.
+  - `404 Not Found`: Draft ID does not exist.
+  - `400 Bad Request`: Invalid lifecycle transition.
+
+---
+
+## 6. Editorial Review Decision (`POST /api/v1/notices/drafts/{draft_id}/decide`)
+
+Submit an editorial decision (approval or rejection) on a notice draft in review.
+
+- **Auth**: `require_role(ward_official, municipality_admin, super_admin)`
+- **Header**: `X-Request-ID` (optional, traced into audit log)
+- **Separation of Duties (SoD)**:
+  - When separation of duties is enabled, the administrator who created the draft CANNOT approve their own draft (`403 Forbidden: Separation of duties violation: Creator cannot approve own draft`).
+  - Another authorized official or municipality admin must review and approve the draft.
+- **Request Body** (`NoticeReviewRequest`):
+  ```json
+  {
+    "decision": "approved | rejected | revision_requested",
+    "feedback_notes": "string (optional)"
+  }
+  ```
+- **Lifecycle Transitions**:
+  - `"approved"`: Transitions draft status from `"in_review"` to `"approved"`.
+  - `"rejected"`: Transitions draft status from `"in_review"` to `"rejected"`.
+- **Audit & Domain Events**:
+  - Creates a `ReviewDecision` record linked to the draft.
+  - Records an immutable `NoticeAuditEvent` with the decision notes and actor.
+  - Emits domain event `notice.approved` or `notice.rejected`.
+- **Response `200 OK`** (`NoticeReviewResponse`):
+  ```json
+  {
+    "id": "review-uuid",
+    "draft_id": "draft-uuid",
+    "reviewer_user_id": "reviewer-user-uuid",
+    "decision": "approved | rejected | revision_requested",
+    "feedback_notes": "All details verified and approved | null",
+    "reviewed_at": "2026-08-31T10:00:00Z"
+  }
+  ```
+- **Error Responses**:
+  - `401 Unauthorized`: Missing or invalid Bearer token.
+  - `403 Forbidden`: Citizen role, cross-ward access, or separation-of-duties self-approval violation.
+  - `404 Not Found`: Draft ID does not exist.
+  - `400 Bad Request`: Draft is not in `"in_review"` status.
+  - `422 Unprocessable Entity`: Invalid request payload.
+
+---
+
+## 7. Notice Publication (`POST /api/v1/notices/publish/{draft_id}`)
+
+Publish an approved notice draft to the authoritative government notices register and synchronize with the citizen community feed.
+
+- **Auth**: `require_role(ward_official, municipality_admin, super_admin)`
+- **Header**: `X-Request-ID` (optional, traced into audit log)
+- **Prerequisites**: The notice draft must be in `"approved"` status (`400 Bad Request` if not approved).
+- **Core Operations**:
+  1. Creates authoritative `GovernmentNotice` entry with `status="published"`.
+  2. Updates `NoticeDraft` status to `"published"`.
+  3. Creates canonical `Post` in citizen feed (`posts` table) scoped to notice's `ward_number`.
+  4. Records `PublicationRecord` recording citizen notification channels dispatched (`feed`, `push`, `sms`).
+  5. Records `NoticeAuditEvent` (`from_status="approved"`, `to_status="published"`).
+  6. Emits `notice.published` domain event.
+- **Idempotency Guarantee**: If a draft is already published, subsequent calls return the existing `GovernmentNoticeResponse` with `201 Created` without generating duplicate notices or feed posts.
+- **Response `201 Created`** (`GovernmentNoticeResponse`):
+  ```json
+  {
+    "id": "draft-uuid",
+    "title_nepali": "खानेपानी आपूर्ति सम्बन्धी जरूरी सूचना",
+    "title_english": "Urgent Notice Regarding Water Supply",
+    "category": "infrastructure",
+    "ward_number": 3,
+    "issuer": "Ward 3 Office",
+    "published_date_bs": "2081-05-15",
+    "published_date_ad": "2026-08-31T00:00:00Z",
+    "summary_nepali": "वडा नं ३ मा खानेपानी पाइपलाइन...",
+    "summary_english": "Due to pipeline maintenance...",
+    "priority": "urgent",
+    "status": "published",
+    "original_document_id": "doc-uuid",
+    "published_by_user_id": "publisher-user-uuid",
+    "published_at": "2026-08-31T10:15:00Z",
+    "canonical_post_id": "post-uuid",
+    "created_at": "2026-08-31T09:00:00Z",
+    "updated_at": "2026-08-31T10:15:00Z"
+  }
+  ```
+- **Error Responses**:
+  - `401 Unauthorized`: Missing or invalid Bearer token.
+  - `403 Forbidden`: Citizen role, or cross-ward publication attempt by ward official.
+  - `404 Not Found`: Draft ID does not exist.
+  - `400 Bad Request`: Draft is not in `"approved"` status.
+
+---
+
+## 8. Audit Trail Query (`GET /api/v1/notices/{notice_id}/audit-trail`)
+
+Retrieve the complete, chronological audit history for a notice, draft, or document.
+
+- **Auth**: `require_role(ward_official, municipality_admin, super_admin)`
+- **Behavior**:
+  - Traverses and resolves related identifiers: querying by `notice_id` (whether draft ID, published notice ID, or original document ID) automatically links and retrieves all associated lifecycle transitions (document upload, OCR extraction, draft updates, review submission, review decisions, publication, and archival).
+  - Returns records ordered chronologically by `timestamp ASC`.
+- **Response `200 OK`** (`List[NoticeAuditEventResponse]`):
+  ```json
+  [
+    {
+      "id": "audit-uuid-1",
+      "notice_id": "doc-uuid",
+      "actor_id": "user-uuid",
+      "from_status": "uploaded",
+      "to_status": "uploaded",
+      "timestamp": "2026-08-31T09:00:00Z",
+      "reason": "Document uploaded and stored",
+      "request_id": "req-123",
+      "extra_metadata": { "storage_path": "notice_document/xyz.pdf" }
+    },
+    {
+      "id": "audit-uuid-2",
+      "notice_id": "doc-uuid",
+      "actor_id": "user-uuid",
+      "from_status": "processing",
+      "to_status": "extracted",
+      "timestamp": "2026-08-31T09:01:00Z",
+      "reason": "Extraction results saved",
+      "request_id": "req-123",
+      "extra_metadata": { "extraction_id": "ext-uuid" }
+    },
+    {
+      "id": "audit-uuid-3",
+      "notice_id": "draft-uuid",
+      "actor_id": "user-uuid",
+      "from_status": "extracted",
+      "to_status": "drafted",
+      "timestamp": "2026-08-31T09:05:00Z",
+      "reason": "Draft created from extraction",
+      "request_id": "req-123",
+      "extra_metadata": {}
+    },
+    {
+      "id": "audit-uuid-4",
+      "notice_id": "draft-uuid",
+      "actor_id": "user-uuid",
+      "from_status": "drafted",
+      "to_status": "in_review",
+      "timestamp": "2026-08-31T09:10:00Z",
+      "reason": "Submitted for editorial review",
+      "request_id": "req-124",
+      "extra_metadata": {}
+    },
+    {
+      "id": "audit-uuid-5",
+      "notice_id": "draft-uuid",
+      "actor_id": "reviewer-uuid",
+      "from_status": "in_review",
+      "to_status": "approved",
+      "timestamp": "2026-08-31T09:20:00Z",
+      "reason": "All details verified and approved",
+      "request_id": "req-125",
+      "extra_metadata": { "reviewer_id": "reviewer-uuid", "notes": "Approved" }
+    },
+    {
+      "id": "audit-uuid-6",
+      "notice_id": "draft-uuid",
+      "actor_id": "publisher-uuid",
+      "from_status": "approved",
+      "to_status": "published",
+      "timestamp": "2026-08-31T09:30:00Z",
+      "reason": "Notice published",
+      "request_id": "req-126",
+      "extra_metadata": { "published_notice_id": "draft-uuid", "canonical_post_id": "post-uuid" }
+    }
+  ]
+  ```
+- **Error Responses**:
+  - `401 Unauthorized`: Missing or invalid Bearer token.
+  - `403 Forbidden`: Citizen role.
+
+---
+
+## 9. Notice Archival & Withdrawal
+
+### `POST /api/v1/notices/{notice_id}/archive`
+Archive an active published notice.
+
+- **Auth**: `require_role(ward_official, municipality_admin, super_admin)`
+- **Query Parameters**: `reason` (string, optional)
+- **Header**: `X-Request-ID` (optional, traced into audit log)
+- **Behavior**: Transitions notice status to `"archived"`, hides it from the citizen public feed, and records a `NoticeAuditEvent` (`from_status="published"`, `to_status="archived"`).
+- **Response `200 OK`**: `GovernmentNoticeResponse` with `status="archived"`.
+- **Error Responses**: `401 Unauthorized`, `403 Forbidden`, `404 Not Found`.
+
+### `POST /api/v1/notices/{notice_id}/withdraw`
+Withdraw a published notice.
+
+- **Auth**: Authenticated official (`ward_official`, `municipality_admin`, `super_admin`)
+- **Query Parameters**: `reason` (string, default `"Withdrawn by publisher"`)
+- **Behavior**: Soft-archives notice (`is_deleted=true`, `status="withdrawn"`), immediately removing it from citizen public notice listings.
+- **Response `200 OK`**: `{"status": "withdrawn", "notice_id": "...", "reason": "..."}`.
+- **Error Responses**: `401 Unauthorized`, `403 Forbidden`, `404 Not Found`.
+
+### `DELETE /api/v1/notices/{notice_id}`
+Soft-delete / archive a government notice.
+
+- **Auth**: Authorized official (`notice_document_auth_check`)
+- **Behavior**: Sets `is_deleted=true`.
+- **Response `200 OK`**: `{"status": "archived", "notice_id": "..."}`.
+- **Error Responses**: `401 Unauthorized`, `403 Forbidden`, `404 Not Found`.
+
+---
+
+## 10. Integration Enhancements & Contract Defect Fixes Changelog
+
+During frontend integration of the Admin Portal with the verified backend, the following defects and schema gaps were identified and resolved while preserving complete backward compatibility:
+
+1. **`GET /api/v1/notices` Full Response Serialization**:
+   - *Issue*: `list_notices` previously returned a hardcoded dictionary with only 7 fields (`id`, `title_nepali`, `title_english`, `status`, `ward_number`, `issuer`, `created_at`), omitting essential metadata required by the frontend Publication History and notice management views (`category`, `published_date_bs`, `published_date_ad`, `summary_nepali`, `summary_english`, `priority`, `original_document_id`, `published_by_user_id`, `published_at`, `canonical_post_id`, `updated_at`).
+   - *Resolution*: Upgraded `list_notices` to declare `response_model=List[GovernmentNoticeResponse]` and serialize all 17 fields directly from the database model.
+
+2. **`GET /api/v1/notices/{notice_id}` Model Validation**:
+   - *Issue*: Endpoint lacked an explicit `response_model` annotation and returned the raw ORM instance.
+   - *Resolution*: Added `response_model=GovernmentNoticeResponse` and validated output with `GovernmentNoticeResponse.model_validate(notice)`.
+
+3. **`GET /api/v1/notices/{notice_id}/audit-trail` Model & Timeline Resolution**:
+   - *Issue*: Endpoint returned untyped `List[Dict[str, Any]]` and only queried `NoticeAuditEvent.notice_id == notice_id`. When querying by `draft.id` or published `notice.id`, initial document upload and OCR extraction events were omitted because they were logged with `notice_id = doc.id`.
+   - *Resolution*: Added typed `NoticeAuditEventResponse` Pydantic schema (`response_model=List[NoticeAuditEventResponse]`). Enhanced `notice_service.get_audit_trail` to automatically resolve related document, draft, and publication identifiers so that querying by notice ID returns the entire unbroken chronological lifecycle.
+
+4. **Dictionary Subscript Compatibility on Pydantic Models**:
+   - *Issue*: Direct Python invocations in legacy test suites accessed response items via dictionary subscript syntax `item["id"]`.
+   - *Resolution*: Added `__getitem__` method to `GovernmentNoticeResponse` and `NoticeAuditEventResponse` supporting both attribute access (`item.id`) and dictionary subscription (`item["id"]`).
+
+5. **Router Function Name Collision Fix**:
+   - *Issue*: Two distinct endpoints (`POST /{notice_id}/archive` and `DELETE /{notice_id}`) shared the exact same function name `archive_notice` in `backend/app/modules/notices/api.py`, causing Python module namespace collision during unit test imports.
+   - *Resolution*: Renamed the `POST` handler to `archive_published_notice` while keeping HTTP routing, parameters, and `DELETE` handler completely intact.

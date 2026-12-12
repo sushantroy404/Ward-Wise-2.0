@@ -134,6 +134,10 @@ export async function listPublishedNotices(
   return apiRequest<GovernmentNoticeItem[]>(`/notices${qs ? `?${qs}` : ''}`);
 }
 
+export async function getPublishedNotice(noticeId: string): Promise<GovernmentNoticeItem> {
+  return apiRequest<GovernmentNoticeItem>(`/notices/${encodeURIComponent(noticeId)}`);
+}
+
 export async function getNoticeAuditTrail(noticeId: string): Promise<NoticeAuditLogItem[]> {
   return apiRequest<NoticeAuditLogItem[]>(`/notices/${encodeURIComponent(noticeId)}/audit-trail`);
 }

@@ -105,7 +105,7 @@ async def test_error_code_consistency_ai_upload_and_review():
         # 2. Upload error for unsupported file type
         bad_file = io.BytesIO(b"not a valid image or pdf")
         res_upload = await client.post(
-            "/api/v1/notices/notices/upload-document",
+            "/api/v1/notices/upload-document",
             files={"file": ("malware.exe", bad_file, "application/x-msdownload")},
             headers=_auth_headers(admin),
         )
@@ -113,7 +113,7 @@ async def test_error_code_consistency_ai_upload_and_review():
 
         # 3. Review state error on non-existent draft
         res_review = await client.post(
-            f"/api/v1/notices/notices/drafts/{uuid.uuid4()}/submit-review",
+            f"/api/v1/notices/drafts/{uuid.uuid4()}/submit-review",
             headers=_auth_headers(admin),
         )
         assert res_review.status_code in (400, 404)
@@ -152,7 +152,7 @@ async def test_end_to_end_notice_to_feed_ai_and_grievance():
         # 1. Upload notice document
         pdf_bytes = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF"
         up_res = await client.post(
-            "/api/v1/notices/notices/upload-document",
+            "/api/v1/notices/upload-document",
             files={"file": ("ward_notice.pdf", io.BytesIO(pdf_bytes), "application/pdf")},
             headers=_auth_headers(editor),
         )
@@ -161,7 +161,7 @@ async def test_end_to_end_notice_to_feed_ai_and_grievance():
 
         # 2. Trigger OCR
         ocr_res = await client.post(
-            f"/api/v1/notices/notices/{doc_id}/process-ocr",
+            f"/api/v1/notices/{doc_id}/process-ocr",
             headers=_auth_headers(editor),
         )
         assert ocr_res.status_code in (200, 202), ocr_res.text
