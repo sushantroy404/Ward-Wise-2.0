@@ -3,16 +3,15 @@
 **Owner:** Person 2  
 **Branch:** `p2/phase12-hardening`
 
-## What Passed
-- [x] All P2 mutating routes (`/communities`, `/events`, `/notifications`) enforce auth/permission dependencies (`test_phase12_p2_hardening.py` — 2 passed).
-- [x] Community/Event/Search/Notification integration baseline (`test_events_notifications_search.py`, `test_community_integration.py` — 7 passed).
-- [x] Nepali Unicode NFC normalization and special-character query escaping verified.
-- [x] Grievance notifications strictly carry IDs only (no raw complaint text) and are owner-isolated.
+## Verified Claims Mapped to Named Tests
+- **Mutating route auth enforcement:** `test_p2_mutating_routes_require_auth` (`backend/tests/test_phase12_p2_hardening.py`) — PASSED.
+- **Private community role/status matrix:** `test_authorization_matrix_private_community_roles` (`backend/tests/test_phase12_p2_hardening.py`) — PASSED.
+- **Nepali NFC & special-character query escaping:** `test_nepali_nfc_and_special_char_query_normalization` (`backend/tests/test_phase12_p2_hardening.py`) — PASSED.
+- **Notification idempotency & recipient-only isolation:** `test_notification_idempotency_and_recipient_isolation` (`backend/tests/test_phase12_p2_hardening.py`) — PASSED.
+- **RSVP capacity, waitlist & last-owner protection:** `test_rsvp_capacity_waitlist_and_last_owner_invariants` (`backend/tests/test_phase12_p2_hardening.py`) — PASSED.
+- **Events/Notifications/Search/Community integration:** `test_events_notifications_search.py` & `test_community_integration.py` — 7 PASSED.
+- **Model drift migration proposal:** `proposals/migrations/p2/004_model_drift_fix.py` + `004_README.md` delivered for Person 1.
 
-## Known Risks
-- Root `conftest.py` teardown fixtures can fail with `no such table: event_rsvps` if run against an unmigrated SQLite DB.
-- `EXPLAIN` query plans and high-volume load tests were not executed against a live Postgres instance in this environment.
-
-## Needed from Person 1
-- Merge `p1/phase11-integration` (which serializes `community_reports` drift and exports `openapi.json`) to `main`.
-- Configure `.github/workflows` CI pipeline.
+## What is NOT Covered
+- Live PostgreSQL `EXPLAIN ANALYZE` query plans and concurrent DB lock contention under multi-worker load.
+- `alembic check` against a live PostgreSQL instance (proposal `004_model_drift_fix.py` awaits Person 1 serialization into `backend/migrations/versions/`).
