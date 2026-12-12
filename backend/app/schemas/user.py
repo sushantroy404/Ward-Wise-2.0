@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from backend.app.models.user import UserRole
 
@@ -15,6 +15,7 @@ class UserBase(BaseModel):
     municipality: Optional[str] = None
     district: Optional[str] = None
     province: Optional[str] = None
+    language_preference: Optional[Literal["en", "ne"]] = None
 
 
 class UserRegister(BaseModel):
@@ -26,6 +27,7 @@ class UserRegister(BaseModel):
     municipality: Optional[str] = None
     district: Optional[str] = None
     province: Optional[str] = None
+    language_preference: Optional[Literal["en", "ne"]] = None
     role: UserRole = UserRole.CITIZEN
 
 
@@ -43,6 +45,7 @@ class UserUpdate(BaseModel):
     municipality: Optional[str] = None
     district: Optional[str] = None
     province: Optional[str] = None
+    language_preference: Optional[Literal["en", "ne"]] = None
 
 
 class UserSummary(BaseModel):
@@ -66,14 +69,52 @@ class UserResponse(UserBase):
     role: UserRole
     is_active: bool
     is_verified: bool
+    phone_verified: bool = False
+    language_preference: str = "en"
     created_at: datetime
     updated_at: datetime
 
 
 class Token(BaseModel):
     access_token: str
+    refresh_token: Optional[str] = None
     token_type: str = "bearer"
     user: UserResponse
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=1)
+
+
+class LogoutRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=1)
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(..., min_length=10)
+    new_password: str = Field(..., min_length=8, max_length=100)
+
+
+class TokenPair(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+
+
+class MessageResponse(BaseModel):
+    message: str
+
+
+class UserStatusUpdate(BaseModel):
+    is_active: bool
+
+
+class UserRoleUpdate(BaseModel):
+    role: UserRole
 
 
 class TokenPayload(BaseModel):

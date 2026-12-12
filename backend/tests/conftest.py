@@ -126,3 +126,88 @@ async def admin_headers(client: AsyncClient, db_session: AsyncSession):
     )
     return {"Authorization": f"Bearer {token}"}
 
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    from backend.app.core.rate_limit import rate_limiter
+
+    rate_limiter.reset()
+    yield
+    rate_limiter.reset()
+
+
+@pytest_asyncio.fixture
+async def make_user(db_session: AsyncSession):
+    import uuid as _uuid
+    from backend.app.core.security import get_password_hash
+    from backend.app.models.user import User, UserRole
+
+    async def _make_user(
+        *,
+        email: str | None = None,
+        username: str | None = None,
+        password: str = "StrongPass123!",
+        full_name: str = "Test Citizen",
+        role: UserRole = UserRole.CITIZEN,
+        is_active: bool = True,
+        ward_number: int | None = 5,
+        municipality: str | None = "Kathmandu",
+        language_preference: str = "en",
+    ) -> User:
+        suffix = _uuid.uuid4().hex[:8]
+        user = User(
+            email=(email or f"user-{suffix}@wardwise.np").lower(),
+            username=username or f"user_{suffix}",
+            hashed_password=get_password_hash(password),
+            full_name=full_name,
+            role=role,
+            is_active=is_active,
+            ward_number=ward_number,
+            municipality=municipality,
+            language_preference=language_preference,
+        )
+        db_session.add(user)
+        await db_session.commit()
+        await db_session.refresh(user)
+        return user
+
+    return _make_user
+
+
+@pytest_asyncio.fixture
+async def make_role_user(make_user):
+    from backend.app.models.user import UserRole
+
+    async def _make_role_user(role: UserRole, **kwargs):
+        return await make_user(role=role, **kwargs)
+
+    return _make_role_user
+
+
+@pytest_asyncio.fixture
+async def make_admin(make_role_user):
+    from backend.app.models.user import UserRole
+
+    async def _make_admin(**kwargs):
+        return await make_role_user(UserRole.MUNICIPALITY_ADMIN, **kwargs)
+
+    return _make_admin
+
+
+@pytest.fixture
+def auth_headers():
+    from backend.app.core.security import create_access_token
+
+    def _auth_headers(user) -> dict[str, str]:
+        token = create_access_token(
+            subject=user.id,
+            additional_claims={
+                "role": user.role.value,
+                "username": user.username,
+                "tv": user.token_version,
+            },
+        )
+        return {"Authorization": f"Bearer {token}"}
+
+    return _auth_headers

@@ -36,6 +36,9 @@ class User(BaseModel):
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    phone_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    language_preference: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
     # Relationships
     posts: Mapped[List["Post"]] = relationship(
