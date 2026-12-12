@@ -23,8 +23,80 @@ export function AdminDashboardPage() {
                 Upload New Notice
               </Button>
             </Link>
+            <Link to="/admin/history">
+              <Button type="button" variant="secondary">
+                Publication History
+              </Button>
+            </Link>
+            <Link to="/admin/audit">
+              <Button type="button" variant="secondary">
+                Audit Activity
+              </Button>
+            </Link>
           </div>
         </Card>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="p-4 border border-[#E5E0D0] bg-white">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#5A6B64]">
+              Notice Queue
+            </p>
+            <p className="mt-1 text-sm text-[#1E3D33]">
+              Review, edit metadata, and approve or reject scanned notice drafts.
+            </p>
+            <Link
+              to="/admin/notices"
+              className="mt-3 inline-block text-xs font-semibold text-[#1E3D33] hover:underline"
+            >
+              Go to queue &rarr;
+            </Link>
+          </Card>
+
+          <Card className="p-4 border border-[#E5E0D0] bg-white">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#5A6B64]">
+              Document Ingestion
+            </p>
+            <p className="mt-1 text-sm text-[#1E3D33]">
+              Upload PDFs and images to trigger persistent background OCR jobs.
+            </p>
+            <Link
+              to="/admin/upload"
+              className="mt-3 inline-block text-xs font-semibold text-[#1E3D33] hover:underline"
+            >
+              Upload notice &rarr;
+            </Link>
+          </Card>
+
+          <Card className="p-4 border border-[#E5E0D0] bg-white">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#5A6B64]">
+              Publication History
+            </p>
+            <p className="mt-1 text-sm text-[#1E3D33]">
+              Inspect officially published municipal notices and feed post linkages.
+            </p>
+            <Link
+              to="/admin/history"
+              className="mt-3 inline-block text-xs font-semibold text-[#1E3D33] hover:underline"
+            >
+              View history &rarr;
+            </Link>
+          </Card>
+
+          <Card className="p-4 border border-[#E5E0D0] bg-white">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#5A6B64]">
+              Audit Trail
+            </p>
+            <p className="mt-1 text-sm text-[#1E3D33]">
+              Inspect immutable audit records for any notice across its lifecycle.
+            </p>
+            <Link
+              to="/admin/audit"
+              className="mt-3 inline-block text-xs font-semibold text-[#1E3D33] hover:underline"
+            >
+              View audit log &rarr;
+            </Link>
+          </Card>
+        </div>
       </div>
     </AdminLayout>
   );

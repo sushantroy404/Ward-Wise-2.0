@@ -7,6 +7,8 @@ const NAV_ITEMS = [
   { label: 'Overview', to: '/admin' },
   { label: 'Notice Queue', to: '/admin/notices' },
   { label: 'Upload Notice', to: '/admin/upload' },
+  { label: 'Publication History', to: '/admin/history' },
+  { label: 'Audit Activity', to: '/admin/audit' },
 ];
 
 export function AdminLayout({ children }: { children: ReactNode }) {

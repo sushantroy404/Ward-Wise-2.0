@@ -45,10 +45,12 @@ import { GeminiInsightsPage } from '@/features/gemini-insights';
 import { HelloSarkarPage } from '@/features/hello-sarkar';
 import { GovernmentNoticesPage, NoticeDetailPage } from '@/features/government-notices';
 import {
+  AdminAuditActivityPage,
   AdminDashboardPage,
   AdminNoticeQueuePage,
   AdminNoticeReviewPage,
   AdminNoticeUploadPage,
+  AdminPublicationHistoryPage,
 } from '@/features/admin';
 import { AuthProvider, LoginPage, ProtectedRoute } from '@/features/auth';
 import { ADMIN_ROLES } from '@/types/auth';
@@ -315,6 +317,22 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={ADMIN_ROLES}>
               <AdminNoticeReviewPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/history"
+          element={
+            <ProtectedRoute allowedRoles={ADMIN_ROLES}>
+              <AdminPublicationHistoryPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/audit"
+          element={
+            <ProtectedRoute allowedRoles={ADMIN_ROLES}>
+              <AdminAuditActivityPage />
             </ProtectedRoute>
           }
         />

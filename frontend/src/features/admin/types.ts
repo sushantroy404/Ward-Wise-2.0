@@ -105,3 +105,37 @@ export interface NoticeProcessOcrResponse {
   document_id: string;
   status: string;
 }
+
+export interface GovernmentNoticeItem {
+  id: string;
+  title_nepali: string;
+  title_english: string | null;
+  category: string;
+  ward_number: number;
+  issuer: string;
+  published_date_bs: string | null;
+  published_date_ad: string | null;
+  summary_nepali: string | null;
+  summary_english: string | null;
+  priority: string;
+  status: string;
+  original_document_id: string | null;
+  published_by_user_id: string;
+  published_at: string;
+  created_at: string;
+  updated_at: string;
+  canonical_post_id: string | null;
+}
+
+export interface NoticeAuditLogItem {
+  id: string;
+  notice_id: string;
+  actor_id: string;
+  from_status: string;
+  to_status: string;
+  reason: string | null;
+  request_id: string | null;
+  extra_metadata: Record<string, unknown> | null;
+  timestamp: string;
+}
+

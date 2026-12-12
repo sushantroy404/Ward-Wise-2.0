@@ -5,6 +5,8 @@ import {
   getStoredAccessToken,
 } from '@/services/apiClient';
 import type {
+  GovernmentNoticeItem,
+  NoticeAuditLogItem,
   NoticeDraftDetailResponse,
   NoticeDraftListResponse,
   NoticeDraftStatus,
@@ -112,3 +114,27 @@ export async function publishNoticeDraft(
     { method: 'POST' },
   );
 }
+
+export interface ListPublishedNoticesParams {
+  ward_number?: number;
+  authority?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listPublishedNotices(
+  params: ListPublishedNoticesParams = {},
+): Promise<GovernmentNoticeItem[]> {
+  const search = new URLSearchParams();
+  if (params.ward_number !== undefined) search.set('ward_number', String(params.ward_number));
+  if (params.authority) search.set('authority', params.authority);
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  if (params.offset !== undefined) search.set('offset', String(params.offset));
+  const qs = search.toString();
+  return apiRequest<GovernmentNoticeItem[]>(`/notices${qs ? `?${qs}` : ''}`);
+}
+
+export async function getNoticeAuditTrail(noticeId: string): Promise<NoticeAuditLogItem[]> {
+  return apiRequest<NoticeAuditLogItem[]>(`/notices/${encodeURIComponent(noticeId)}/audit-trail`);
+}
+
