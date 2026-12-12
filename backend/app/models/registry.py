@@ -8,6 +8,7 @@ them here to guarantee a single metadata source and prevent migration divergence
 from backend.app.db.base import Base
 from backend.app.models.base import BaseModel, IDMixin, SoftDeleteMixin, TimestampMixin
 from backend.app.models.user import User, UserRole
+from backend.app.models.auth import PasswordResetToken, RefreshToken
 from backend.app.models.post import (
     Post,
     PostType,
