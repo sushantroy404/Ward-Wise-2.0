@@ -33,6 +33,129 @@ class NoticeExtractionStartResponse(BaseModel):
     status: str = "queued"
 
 
+# ==============================================================================
+# Notice Draft Management Schemas (Phase 3)
+# ==============================================================================
+
+class NoticeDraftSummaryResponse(BaseModel):
+    """Compact summary of a notice draft for list views."""
+    id: str
+    title_nepali: str
+    title_english: Optional[str] = None
+    category: str
+    ward_number: Optional[int] = None
+    issuer: str
+    published_date_bs: Optional[str] = None
+    published_date_ad: Optional[datetime] = None
+    priority: str
+    status: str
+    extraction_id: Optional[str] = None
+    created_by_user_id: str
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class NoticeDraftListResponse(BaseModel):
+    """Paginated list response for notice drafts."""
+    items: List[NoticeDraftSummaryResponse]
+    total: int
+    page: int
+    limit: int
+    pages: int
+
+
+class LinkedDocumentMetadata(BaseModel):
+    """Safe document metadata for draft details (excluding storage internals/secrets)."""
+    id: str
+    filename: str
+    mime_type: str
+    file_size_bytes: int
+    checksum_sha256: str
+    uploaded_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LinkedExtractionInfo(BaseModel):
+    """Extraction payload associated with draft."""
+    id: str
+    document_id: str
+    ai_provider: str
+    model_version: str
+    raw_ocr_text: Optional[str] = None
+    extracted_fields: Dict[str, Any] = Field(default_factory=dict)
+    confidence_scores: Dict[str, Any] = Field(default_factory=dict)
+    extraction_warnings: List[Any] = Field(default_factory=list)
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class DraftReviewItem(BaseModel):
+    """Individual review decision record in review history."""
+    id: str
+    reviewer_user_id: str
+    decision: str
+    feedback_notes: Optional[str] = None
+    reviewed_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class DraftPublicationState(BaseModel):
+    """Publication state for draft if published."""
+    is_published: bool = False
+    published_notice_id: Optional[str] = None
+    canonical_post_id: Optional[str] = None
+    published_at: Optional[datetime] = None
+
+
+class NoticeDraftDetailResponse(BaseModel):
+    """Detailed response for a single notice draft."""
+    id: str
+    title_nepali: str
+    title_english: Optional[str] = None
+    category: str
+    ward_number: Optional[int] = None
+    issuer: str
+    published_date_bs: Optional[str] = None
+    published_date_ad: Optional[datetime] = None
+    summary_nepali: Optional[str] = None
+    summary_english: Optional[str] = None
+    priority: str
+    status: str
+    extraction_id: Optional[str] = None
+    created_by_user_id: str
+    created_at: datetime
+    updated_at: datetime
+
+    document: Optional[LinkedDocumentMetadata] = None
+    extraction: Optional[LinkedExtractionInfo] = None
+    reviews: List[DraftReviewItem] = Field(default_factory=list)
+    publication: Optional[DraftPublicationState] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class NoticeDraftUpdate(BaseModel):
+    """Payload to update an editable draft."""
+    title_nepali: Optional[str] = Field(default=None, min_length=3, max_length=500)
+    title_english: Optional[str] = Field(default=None, max_length=500)
+    category: Optional[str] = Field(default=None, max_length=100)
+    ward_number: Optional[int] = Field(default=None, ge=1, le=35)
+    issuer: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    published_date_bs: Optional[str] = Field(default=None, max_length=20)
+    published_date_ad: Optional[datetime] = None
+    summary_nepali: Optional[str] = None
+    summary_english: Optional[str] = None
+    priority: Optional[str] = Field(default=None, pattern="^(low|normal|high|urgent)$")
+    status: Optional[str] = Field(default=None, description="Direct status mutation via PATCH is prohibited")
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class GovernmentNoticeBase(BaseModel):
     title_nepali: str = Field(min_length=3, max_length=500)
     title_english: Optional[str] = Field(default=None, max_length=500)
