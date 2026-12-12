@@ -22,3 +22,10 @@
 - Write-route role matrix (`create post`, `change member role`, `ban member`, `approve join request`) in `test_phase12_p2_hardening.py`.
 - Throwaway DB copy migration proof for `proposals/migrations/p2/004_model_drift_fix.py` (`alembic check` + `downgrade -1` + `upgrade`).
 - Live PostgreSQL `EXPLAIN ANALYZE` and multi-connection row-locking concurrency.
+
+## Phase 4 Verification Summary
+- **Search & Explore:** `test_events_notifications_search.py` + `test_phase12_p2_hardening.py` (**19 passed**). Private communities are hidden from non-members; Nepali (`सफाइ`) and special-character (`100%_'\\test`) queries succeed.
+- **Notifications:** Recipient-only isolation, `unread-count`, `read-all`, and preferences verified.
+- **Write-Route Auth Matrix:** `test_phase12_p2_write_auth.py` (**1 passed**). Private community `PUT` returns `404` to outsiders (existence concealment) and `403` to ordinary members; `GET` returns `403`.
+- **Frontend Contract:** `frontend/src` currently uses mock adapters (`communitiesMockAdapter.ts`); OpenAPI P2 routes (`/api/v1/communities`, `/api/v1/events`, `/api/v1/explore`, `/api/v1/search`, `/api/v1/notifications`) match `docs/api/*.md`.
+- **Known Limitations:** Live PostgreSQL `EXPLAIN ANALYZE` and multi-connection concurrency tests require a running PostgreSQL instance.
