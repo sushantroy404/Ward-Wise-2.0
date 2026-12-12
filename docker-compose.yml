@@ -22,3 +22,12 @@ services:
       - ./uploads:/app/uploads
     depends_on:
       - api
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - api

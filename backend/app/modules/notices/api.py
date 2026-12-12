@@ -10,6 +10,7 @@ performs central router integration in Phase 6 / Integration Support.
 import math
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, Query, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.background import background_jobs
@@ -19,9 +20,19 @@ from backend.app.core.storage import StorageService
 from backend.app.db.session import get_db
 from backend.app.models.user import User, UserRole
 from backend.app.modules.notices.domain_schemas import NoticeMetadata
-from backend.app.modules.notices.models import NoticeAuditEvent
+from backend.app.modules.notices.models import (
+    ExtractionResult,
+    GovernmentNotice,
+    HelloSarkarGrievance,
+    NoticeAuditEvent,
+    NoticeDocument,
+    NoticeDraft,
+    PublicationRecord,
+    ReviewDecision,
+)
 from backend.app.modules.notices.schemas import (
     GovernmentNoticeResponse,
+    NoticeAuditEventResponse,
     NoticeDocumentUploadResponse,
     NoticeDraftDetailResponse,
     NoticeDraftListResponse,
@@ -340,7 +351,7 @@ async def publish_notice(
     status_code=status.HTTP_200_OK,
     summary="Archive an active published notice",
 )
-async def archive_notice(
+async def archive_published_notice(
     notice_id: str,
     reason: Optional[str] = Query(None),
     current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
@@ -363,6 +374,7 @@ async def archive_notice(
 # ------------------------------------------------------------------------------
 @router.get(
     "/{notice_id}/audit-trail",
+    response_model=List[NoticeAuditEventResponse],
     status_code=status.HTTP_200_OK,
     summary="Retrieve audit trail for a notice",
 )
@@ -370,22 +382,9 @@ async def get_notice_audit_trail(
     notice_id: str,
     current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
-) -> List[Dict[str, Any]]:
+) -> List[NoticeAuditEventResponse]:
     trail = await notice_service.get_audit_trail(db=db, notice_id=notice_id)
-    return [
-        {
-            "id": a.id,
-            "notice_id": a.notice_id,
-            "actor_id": a.actor_id,
-            "from_status": a.from_status,
-            "to_status": a.to_status,
-            "reason": a.reason,
-            "request_id": a.request_id,
-            "extra_metadata": a.extra_metadata,
-            "timestamp": a.timestamp,
-        }
-        for a in trail
-    ]
+    return [NoticeAuditEventResponse.model_validate(a) for a in trail]
 
 
 # =============================================================================
@@ -393,7 +392,12 @@ async def get_notice_audit_trail(
 # =============================================================================
 
 
-@router.get("")
+@router.get(
+    "",
+    response_model=List[GovernmentNoticeResponse],
+    status_code=status.HTTP_200_OK,
+    summary="List published government notices with optional ward and authority filters",
+)
 async def list_notices(
     status: Optional[str] = None,
     ward_number: Optional[int] = None,
@@ -401,7 +405,7 @@ async def list_notices(
     limit: int = 20,
     offset: int = 0,
     db: AsyncSession = Depends(get_db),
-):
+) -> List[GovernmentNoticeResponse]:
     """List published government notices with optional ward and authority filters."""
     from sqlalchemy import select
     from backend.app.modules.notices.models import GovernmentNotice
@@ -419,25 +423,19 @@ async def list_notices(
 
     stmt = stmt.order_by(GovernmentNotice.created_at.desc()).limit(limit).offset(offset)
     res = await db.execute(stmt)
-    return [
-        {
-            "id": n.id,
-            "title_nepali": n.title_nepali,
-            "title_english": n.title_english,
-            "status": n.status,
-            "ward_number": n.ward_number,
-            "issuer": n.issuer,
-            "created_at": n.created_at,
-        }
-        for n in res.scalars().all()
-    ]
+    return [GovernmentNoticeResponse.model_validate(n) for n in res.scalars().all()]
 
 
-@router.get("/{notice_id}")
+@router.get(
+    "/{notice_id}",
+    response_model=GovernmentNoticeResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get a single government notice by ID",
+)
 async def get_notice(
     notice_id: str,
     db: AsyncSession = Depends(get_db),
-):
+) -> GovernmentNoticeResponse:
     """Get a single government notice by ID."""
     from sqlalchemy import select
     from backend.app.core.exceptions import NotFoundException
@@ -449,7 +447,7 @@ async def get_notice(
     notice = res.scalar_one_or_none()
     if not notice:
         raise NotFoundException("Notice not found")
-    return notice
+    return GovernmentNoticeResponse.model_validate(notice)
 
 
 @router.get("/{notice_id}/document")
@@ -619,7 +617,16 @@ async def get_notice_audit_log(
     from sqlalchemy import select
     from backend.app.core.exceptions import ForbiddenException
     from backend.app.modules.notices.jobs import notice_document_auth_check
-    from backend.app.modules.notices.models import NoticeAuditEvent
+    from backend.app.modules.notices.models import (
+    ExtractionResult,
+    GovernmentNotice,
+    HelloSarkarGrievance,
+    NoticeAuditEvent,
+    NoticeDocument,
+    NoticeDraft,
+    PublicationRecord,
+    ReviewDecision,
+)
 
     if not await notice_document_auth_check(current_user):
         raise ForbiddenException("Not authorized to view notice audit logs")

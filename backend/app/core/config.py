@@ -1,5 +1,5 @@
 from typing import List, Union
-from pydantic import AnyHttpUrl, field_validator
+from pydantic import AnyHttpUrl, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 import os
 from pathlib import Path
@@ -72,6 +72,20 @@ class Settings(BaseSettings):
             if v.startswith("postgres://"):
                 return v.replace("postgres://", "postgresql+asyncpg://", 1)
         return v
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        if str(self.ENVIRONMENT).lower() == "production":
+            insecure_defaults = [
+                "wardwise-super-secret-key-change-in-production-2026-xyz",
+                "change-me-in-production",
+                "replace-with-a-secure-random-secret-key-in-production-environments",
+            ]
+            if self.SECRET_KEY in insecure_defaults or "change-in-production" in self.SECRET_KEY.lower():
+                raise ValueError(
+                    "CRITICAL SECURITY: In production environment, SECRET_KEY must be changed from the default value."
+                )
+        return self
 
 
 settings = Settings()

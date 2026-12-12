@@ -156,10 +156,11 @@ export function AdminAuditActivityPage() {
                   <thead className="bg-[#FAF7EE] text-xs font-bold uppercase tracking-wider text-[#1E3D33]">
                     <tr>
                       <th scope="col" className="px-4 py-3">Timestamp</th>
-                      <th scope="col" className="px-4 py-3">Actor ID</th>
-                      <th scope="col" className="px-4 py-3">Status Transition</th>
-                      <th scope="col" className="px-4 py-3">Reason / Action</th>
-                      <th scope="col" className="px-4 py-3">Metadata</th>
+                      <th scope="col" className="px-4 py-3">Actor</th>
+                      <th scope="col" className="px-4 py-3">Action</th>
+                      <th scope="col" className="px-4 py-3">Previous Status</th>
+                      <th scope="col" className="px-4 py-3">New Status</th>
+                      <th scope="col" className="px-4 py-3">Reason / Metadata</th>
                       <th scope="col" className="px-4 py-3">Request ID</th>
                     </tr>
                   </thead>
@@ -169,23 +170,22 @@ export function AdminAuditActivityPage() {
                         <td className="px-4 py-3.5 text-xs text-[#5A6B64] whitespace-nowrap">
                           {new Date(evt.timestamp).toLocaleString()}
                         </td>
-                        <td className="px-4 py-3.5 text-xs font-mono text-[#1E3D33]">
+                        <td className="px-4 py-3.5 text-xs font-mono text-[#1E3D33] font-semibold">
                           {evt.actor_id}
                         </td>
+                        <td className="px-4 py-3.5 text-xs font-medium text-[#1E3D33]">
+                          {evt.reason || 'Status transition'}
+                        </td>
                         <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <NoticeStatusBadge status={(evt.from_status || 'drafted') as NoticeDraftStatus} />
-                            <span className="text-xs text-[#82928A] font-bold">&rarr;</span>
-                            <NoticeStatusBadge status={(evt.to_status || 'drafted') as NoticeDraftStatus} />
-                          </div>
+                          <NoticeStatusBadge status={(evt.from_status || 'drafted') as NoticeDraftStatus} />
                         </td>
-                        <td className="px-4 py-3.5 text-xs text-[#1E3D33]">
-                          {evt.reason || <span className="text-[#82928A]">Routine lifecycle transition</span>}
+                        <td className="px-4 py-3.5">
+                          <NoticeStatusBadge status={(evt.to_status || 'drafted') as NoticeDraftStatus} />
                         </td>
-                        <td className="px-4 py-3.5 text-xs text-[#5A6B64] max-w-xs truncate">
+                        <td className="px-4 py-3.5 text-xs text-[#5A6B64] max-w-xs">
                           {evt.extra_metadata && Object.keys(evt.extra_metadata).length > 0 ? (
                             <span
-                              className="font-mono text-[11px] bg-[#FAF7EE] px-1.5 py-0.5 rounded border border-[#E5E0D0]"
+                              className="inline-block font-mono text-[11px] bg-[#FAF7EE] px-1.5 py-0.5 rounded border border-[#E5E0D0] truncate max-w-xs"
                               title={JSON.stringify(evt.extra_metadata, null, 2)}
                             >
                               {JSON.stringify(evt.extra_metadata)}

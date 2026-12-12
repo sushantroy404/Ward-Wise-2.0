@@ -310,4 +310,188 @@ describe('Admin Portal (Phases 2-4)', () => {
     expect(screen.getByText('req-001')).toBeInTheDocument();
     expect(auditSpy).toHaveBeenCalledWith('notice-uuid-1');
   });
+
+  it('allows editing and saving notice draft fields', async () => {
+    vi.spyOn(adminApi, 'getNoticeDraft').mockResolvedValue(sampleDraftDetail);
+    vi.spyOn(adminApi, 'getNoticeAuditTrail').mockResolvedValue([]);
+    const updateSpy = vi.spyOn(adminApi, 'updateNoticeDraft').mockResolvedValue({
+      ...sampleDraftDetail,
+      title_nepali: 'संशोधित सूचना',
+      issuer: 'Ward 3 Updated Office',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/notices/draft-1']}>
+        <Routes>
+          <Route path="/admin/notices/:draftId" element={<AdminNoticeReviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByDisplayValue('वडा ३ को सूचना')).toBeInTheDocument();
+
+    const titleInput = screen.getByLabelText('Nepali Title');
+    fireEvent.change(titleInput, { target: { value: 'संशोधित सूचना' } });
+
+    const issuerInput = screen.getByLabelText('Issuer');
+    fireEvent.change(issuerInput, { target: { value: 'Ward 3 Updated Office' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith('draft-1', expect.objectContaining({
+        title_nepali: 'संशोधित सूचना',
+        issuer: 'Ward 3 Updated Office',
+      }));
+    });
+
+    expect(await screen.findByText('Draft changes saved.')).toBeInTheDocument();
+  });
+
+  it('supports editorial review rejection with feedback notes', async () => {
+    setAdminUser('reviewer-99');
+    const inReviewDraft: NoticeDraftDetailResponse = {
+      ...sampleDraftDetail,
+      created_by_user_id: 'creator-1',
+      status: 'in_review',
+    };
+    vi.spyOn(adminApi, 'getNoticeDraft').mockResolvedValue(inReviewDraft);
+    vi.spyOn(adminApi, 'getNoticeAuditTrail').mockResolvedValue([]);
+    const decideSpy = vi.spyOn(adminApi, 'decideNoticeDraft').mockResolvedValue({
+      ...inReviewDraft,
+      status: 'rejected',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/notices/draft-1']}>
+        <Routes>
+          <Route path="/admin/notices/:draftId" element={<AdminNoticeReviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Review & Publication Workflow')).toBeInTheDocument();
+
+    const feedbackInput = screen.getByLabelText('Review Feedback Notes');
+    fireEvent.change(feedbackInput, { target: { value: 'Please update reference number' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+
+    await waitFor(() => {
+      expect(decideSpy).toHaveBeenCalledWith('draft-1', 'rejected', 'Please update reference number');
+    });
+
+    expect(await screen.findByText('Draft rejected.')).toBeInTheDocument();
+  });
+
+  it('renders embedded audit trail inside AdminNoticeReviewPage', async () => {
+    const auditEvents: NoticeAuditLogItem[] = [
+      {
+        id: 'audit-event-1',
+        notice_id: 'draft-1',
+        actor_id: 'officer-1',
+        from_status: 'drafted',
+        to_status: 'in_review',
+        reason: 'Submitted draft for review',
+        request_id: 'req-111',
+        extra_metadata: { priority: 'normal' },
+        timestamp: '2026-09-01T12:00:00Z',
+      },
+    ];
+
+    vi.spyOn(adminApi, 'getNoticeDraft').mockResolvedValue(sampleDraftDetail);
+    vi.spyOn(adminApi, 'getNoticeAuditTrail').mockResolvedValue(auditEvents);
+
+    render(
+      <MemoryRouter initialEntries={['/admin/notices/draft-1']}>
+        <Routes>
+          <Route path="/admin/notices/:draftId" element={<AdminNoticeReviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Audit Trail \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Actor: officer-1/)).toBeInTheDocument();
+    expect(screen.getByText(/Submitted draft for review/)).toBeInTheDocument();
+    expect(screen.getByText('Full Audit Activity →')).toBeInTheDocument();
+  });
+
+  it('handles error states across review, publication history, and audit pages gracefully', async () => {
+    // 1. Review page load failure
+    vi.spyOn(adminApi, 'getNoticeDraft').mockRejectedValueOnce(new Error('Draft not found'));
+
+    const { unmount: unmountReview } = render(
+      <MemoryRouter initialEntries={['/admin/notices/missing-draft']}>
+        <Routes>
+          <Route path="/admin/notices/:draftId" element={<AdminNoticeReviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Draft not found')).toBeInTheDocument();
+    unmountReview();
+
+    // 2. Publication history load failure
+    vi.spyOn(adminApi, 'listPublishedNotices').mockRejectedValueOnce(new Error('Network error on history'));
+    const { unmount: unmountHistory } = render(
+      <MemoryRouter initialEntries={['/admin/history']}>
+        <AdminPublicationHistoryPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Network error on history')).toBeInTheDocument();
+    unmountHistory();
+
+    // 3. Audit page load failure
+    vi.spyOn(adminApi, 'listPublishedNotices').mockResolvedValueOnce([]);
+    vi.spyOn(adminApi, 'getNoticeAuditTrail').mockRejectedValueOnce(new Error('Audit trail unavailable'));
+    render(
+      <MemoryRouter initialEntries={['/admin/audit?notice_id=bad-uuid']}>
+        <AdminAuditActivityPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Audit trail unavailable')).toBeInTheDocument();
+  });
+
+  it('enriches publication history items with detailed notice information when summary fields are missing', async () => {
+    const summaryItem: GovernmentNoticeItem = {
+      id: 'pub-notice-1',
+      title_nepali: 'वडा स्वास्थ्य सूचना',
+      title_english: 'Ward Health Notice',
+      category: 'health',
+      ward_number: 4,
+      issuer: 'Ward 4 Health Post',
+      published_date_bs: null,
+      published_date_ad: null,
+      summary_nepali: null,
+      summary_english: null,
+      priority: 'normal',
+      status: 'published',
+      original_document_id: null,
+      published_by_user_id: '',
+      published_at: '',
+      created_at: '2026-09-01T08:00:00Z',
+      updated_at: '2026-09-01T08:00:00Z',
+      canonical_post_id: null,
+    };
+
+    const detailedItem: GovernmentNoticeItem = {
+      ...summaryItem,
+      published_by_user_id: 'en-publisher-1',
+      published_at: '2026-09-01T08:30:00Z',
+      canonical_post_id: 'canonical-post-xyz',
+    };
+
+    vi.spyOn(adminApi, 'listPublishedNotices').mockResolvedValueOnce([summaryItem]);
+    const detailSpy = vi.spyOn(adminApi, 'getPublishedNotice').mockResolvedValueOnce(detailedItem);
+
+    render(
+      <MemoryRouter initialEntries={['/admin/history']}>
+        <AdminPublicationHistoryPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('वडा स्वास्थ्य सूचना')).toBeInTheDocument();
+    expect(await screen.findByText('en-publisher-1')).toBeInTheDocument();
+    expect(screen.getByText(/Post: canonica/)).toBeInTheDocument();
+    expect(detailSpy).toHaveBeenCalledWith('pub-notice-1');
+  });
 });
