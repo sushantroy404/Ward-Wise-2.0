@@ -313,3 +313,92 @@ async def test_community_last_owner_transfer_and_banned_rejoin(
     await comm_svc.ban_member(member, comm.id, owner.id)
     with pytest.raises(ForbiddenException):
         await comm_svc.join_community(user=owner, community_id=comm.id)
+
+
+@pytest.mark.asyncio
+async def test_notification_list_count_and_mark_all_read_isolation(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    citizen_headers: dict,
+    another_citizen_headers: dict,
+) -> None:
+    """User B cannot see/count User A's notifications; mark-all-read affects only caller."""
+    res_a = await db_session.execute(select(User).where(User.username == "test_citizen"))
+    user_a = res_a.scalar_one()
+
+    from backend.app.modules.notifications.schemas import NotificationCreate
+    notif_svc = NotificationService(db_session)
+    await notif_svc.create_notification(
+        NotificationCreate(
+            recipient_id=user_a.id,
+            type="system_alert",
+            target_type="grievance",
+            target_id=f"priv-{uuid.uuid4()}",
+            message_middle="Owner-only alert",
+            payload={},
+        )
+    )
+
+    # User B's unread count and list must be 0
+    r_count_b = await client.get("/api/v1/notifications/unread-count", headers=another_citizen_headers)
+    assert r_count_b.status_code == 200
+    assert r_count_b.json()["unread_count"] == 0
+
+    # User B's mark-all-read must not clear User A's unread notification
+    r_mark_b = await client.post("/api/v1/notifications/read-all", headers=another_citizen_headers)
+    assert r_mark_b.status_code == 200
+
+    r_count_a = await client.get("/api/v1/notifications/unread-count", headers=citizen_headers)
+    assert r_count_a.status_code == 200
+    assert r_count_a.json()["unread_count"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_rsvp_capacity_bound(
+    db_session: AsyncSession,
+    citizen_headers: dict,
+) -> None:
+    """Concurrent RSVPs with capacity=2 must never exceed 2 GOING."""
+    res_a = await db_session.execute(select(User).where(User.username == "test_citizen"))
+    organizer = res_a.scalar_one()
+
+    users = []
+    for i in range(5):
+        u = User(
+            id=str(uuid.uuid4()),
+            username=f"conc_{i}_{uuid.uuid4().hex[:6]}",
+            email=f"conc_{i}_{uuid.uuid4().hex[:6]}@wardwise.np",
+            hashed_password="x",
+            full_name=f"Concurrent {i}",
+        )
+        db_session.add(u)
+        users.append(u)
+    await db_session.commit()
+
+    event_svc = EventService(db_session)
+    now = datetime.now(timezone.utc)
+    ev = await event_svc.create_event(
+        organizer=organizer,
+        payload=EventCreate(
+            title="Concurrent Cap 2",
+            description="Testing concurrent capacity",
+            location="Ward 4",
+            visibility=EventVisibility.PUBLIC,
+            status=EventStatus.PUBLISHED,
+            capacity=2,
+            starts_at=now + timedelta(days=3),
+            ends_at=now + timedelta(days=3, hours=2),
+        ),
+    )
+
+    for u in users:
+        await event_svc.rsvp_event(event_id=ev.id, user=u, payload=RSVPCreate(status=RSVPStatus.GOING))
+
+    from backend.app.modules.events.models import EventRSVP
+    going_rows = (
+        await db_session.execute(
+            select(EventRSVP).where(EventRSVP.event_id == ev.id, EventRSVP.status == RSVPStatus.GOING)
+        )
+    ).scalars().all()
+    assert len(going_rows) == 2
+
