@@ -1,32 +1,46 @@
 from datetime import datetime, timezone
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+
 from backend.app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
 from backend.app.core.utils import format_relative_time
 from backend.app.models.comment import Comment
-from backend.app.models.post import Post
+from backend.app.models.post import Post, PostStatus
 from backend.app.models.user import User, UserRole
 from backend.app.schemas.comment import CommentAuthorSummary, CommentCreate, CommentResponse
+from backend.app.services.visibility_resolver import visibility_resolver
 
 MAX_COMMENT_DEPTH = 5
 
 
 class CommentService:
-    async def create_comment(
-        self, db: AsyncSession, post_id: str, author: User, comment_in: CommentCreate
-    ) -> CommentResponse:
-        # Check post exists and is not soft deleted
+    async def _ensure_post_accessible(
+        self, db: AsyncSession, post_id: str, viewer: Optional[User]
+    ) -> Post:
         post_res = await db.execute(
-            select(Post).where(Post.id == post_id, Post.is_deleted == False)
+            select(Post).where(
+                Post.id == post_id,
+                Post.is_deleted == False,
+                Post.status == PostStatus.PUBLISHED,
+            )
         )
         post = post_res.scalar_one_or_none()
         if not post:
             raise NotFoundException("Post not found")
 
+        stype = post.source_type.value if hasattr(post.source_type, "value") else str(post.source_type)
+        if not await visibility_resolver.can_view(db, stype, post.source_id, viewer, post):
+            raise ForbiddenException("You do not have permission to access comments on this post")
+        return post
+
+    async def create_comment(
+        self, db: AsyncSession, post_id: str, author: User, comment_in: CommentCreate
+    ) -> CommentResponse:
+        post = await self._ensure_post_accessible(db, post_id, author)
+
         depth = 0
-        # Check parent if nested
         if comment_in.parent_id:
             parent_res = await db.execute(
                 select(Comment).where(
@@ -41,7 +55,9 @@ class CommentService:
 
             depth = parent.depth + 1
             if depth > MAX_COMMENT_DEPTH:
-                raise BadRequestException(f"Maximum comment nesting depth ({MAX_COMMENT_DEPTH}) reached")
+                raise BadRequestException(
+                    f"Maximum comment nesting depth ({MAX_COMMENT_DEPTH}) reached"
+                )
 
         db_comment = Comment(
             post_id=post_id,
@@ -51,8 +67,6 @@ class CommentService:
             content=comment_in.content,
         )
         db.add(db_comment)
-
-        # Increment post comment count
         post.comment_count += 1
 
         await db.commit()
@@ -72,19 +86,25 @@ class CommentService:
             isDeleted=db_comment.is_deleted,
             createdAt=db_comment.created_at,
             createdAtLabel=format_relative_time(db_comment.created_at),
+            replies=[],
         )
 
     async def get_comments_for_post(
-        self, db: AsyncSession, post_id: str, page: int = 1, page_size: int = 50
+        self,
+        db: AsyncSession,
+        post_id: str,
+        page: int = 1,
+        page_size: int = 50,
+        viewer: Optional[User] = None,
     ) -> Tuple[List[CommentResponse], int]:
-        # Count non-deleted comments
+        await self._ensure_post_accessible(db, post_id, viewer)
+
         count_stmt = select(func.count(Comment.id)).where(
             Comment.post_id == post_id, Comment.is_deleted == False
         )
         count_res = await db.execute(count_stmt)
         total = count_res.scalar_one() or 0
 
-        # Query all comments for post
         stmt = (
             select(Comment)
             .options(selectinload(Comment.author))
@@ -96,8 +116,10 @@ class CommentService:
         result = await db.execute(stmt)
         comments = result.scalars().all()
 
-        responses = [
-            CommentResponse(
+        by_id: Dict[str, CommentResponse] = {}
+        responses: List[CommentResponse] = []
+        for c in comments:
+            item = CommentResponse(
                 id=c.id,
                 postId=c.post_id,
                 author=CommentAuthorSummary(
@@ -111,15 +133,24 @@ class CommentService:
                 isDeleted=c.is_deleted,
                 createdAt=c.created_at,
                 createdAtLabel=format_relative_time(c.created_at),
+                replies=[],
             )
-            for c in comments
-        ]
+            by_id[c.id] = item
+            responses.append(item)
+
+        for item in responses:
+            if item.parentId and item.parentId in by_id:
+                parent_item = by_id[item.parentId]
+                if parent_item.replies is None:
+                    parent_item.replies = []
+                parent_item.replies.append(item)
+
         return responses, total
 
     async def delete_comment(self, db: AsyncSession, comment_id: str, user: User) -> None:
         result = await db.execute(select(Comment).where(Comment.id == comment_id))
         comment = result.scalar_one_or_none()
-        if not comment:
+        if not comment or comment.is_deleted:
             raise NotFoundException("Comment not found")
 
         if comment.author_id != user.id and user.role not in [
@@ -128,12 +159,10 @@ class CommentService:
         ]:
             raise ForbiddenException("You cannot delete this comment")
 
-        # Soft delete comment
         comment.is_deleted = True
         comment.deleted_at = datetime.now(timezone.utc)
         comment.content = "[Comment deleted by user]"
 
-        # Decrement post comment count
         post_res = await db.execute(select(Post).where(Post.id == comment.post_id))
         post = post_res.scalar_one_or_none()
         if post and post.comment_count > 0:

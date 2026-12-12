@@ -1,11 +1,13 @@
 from typing import List, Optional, Tuple
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from backend.app.models.post import Post, PostScope, PostVisibility
+
+from backend.app.models.post import Post, PostScope, PostStatus
 from backend.app.models.user import User
 from backend.app.schemas.post import FeedFilterParams, PostResponse
 from backend.app.services.post_service import post_service
+from backend.app.services.visibility_resolver import visibility_resolver
 
 
 class FeedService:
@@ -15,9 +17,12 @@ class FeedService:
         current_user: Optional[User],
         filters: FeedFilterParams,
     ) -> Tuple[List[PostResponse], int]:
-        query = select(Post).options(selectinload(Post.author))
+        query = (
+            select(Post)
+            .options(selectinload(Post.author))
+            .where(Post.is_deleted == False, Post.status == PostStatus.PUBLISHED)
+        )
 
-        # Scope and visibility filtering
         if filters.scope == "national":
             query = query.where(Post.scope == PostScope.NATIONAL)
         elif filters.scope == "ward":
@@ -33,7 +38,8 @@ class FeedService:
             else:
                 query = query.where(Post.community_id.is_not(None))
 
-        # Explicit location overrides
+        if filters.source_type:
+            query = query.where(Post.source_type == filters.source_type)
         if filters.ward_number and filters.scope != "ward":
             query = query.where(Post.ward_number == filters.ward_number)
         if filters.municipality and filters.scope != "ward":
@@ -41,25 +47,20 @@ class FeedService:
         if filters.community_id and filters.scope != "community":
             query = query.where(Post.community_id == filters.community_id)
 
-        # Count total
-        count_query = select(func.count()).select_from(query.subquery())
-        total_res = await db.execute(count_query)
-        total = total_res.scalar_one() or 0
-
-        # Pagination & ordering
-        query = (
-            query.order_by(Post.created_at.desc())
-            .offset((filters.page - 1) * filters.page_size)
-            .limit(filters.page_size)
-        )
+        query = query.order_by(Post.created_at.desc(), Post.id.desc())
         res = await db.execute(query)
-        posts = res.scalars().all()
+        candidates = res.scalars().all()
 
-        formatted_items = []
-        for post in posts:
-            formatted = await post_service.format_post(db, post, current_user=current_user)
-            formatted_items.append(formatted)
+        visible_posts: List[Post] = []
+        for p in candidates:
+            stype = p.source_type.value if hasattr(p.source_type, "value") else str(p.source_type)
+            if await visibility_resolver.can_view(db, stype, p.source_id, current_user, p):
+                visible_posts.append(p)
 
+        total = len(visible_posts)
+        start = (filters.page - 1) * filters.page_size
+        page_items = visible_posts[start : start + filters.page_size]
+        formatted_items = await post_service.format_posts_batch(db, page_items, current_user=current_user)
         return formatted_items, total
 
 
