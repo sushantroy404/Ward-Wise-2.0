@@ -290,12 +290,18 @@ This project is licensed under the **Apache License 2.0**. See the [LICENSE](LIC
 
 ## 👥 Contributors
 
-Developed collaboratively as an effort to improve digital civic engagement and local governance.
+WardWise 2.0 is collaboratively developed by:
 
-**Repository:** [Ward-Wise-2.0](https://github.com/sushantroy404/Ward-Wise-2.0)
+- **[Sushant Roy Yadav](https://github.com/sushantroy404)**
+- **[Sakshyam Timsina](https://github.com/sakshyam-hola)**
+- **[Sudarshan Rijal](https://github.com/imrizal7)**
 
-**Original Project:** [WardWise](https://github.com/sakshyam-hola/WardWise-)
+### Original Project
+
+Built upon the original [WardWise repository](https://github.com/sakshyam-hola/WardWise-).
 
 ---
+
+*Building more accessible, transparent, and intelligent local governance through technology.*
 
 *Building more accessible, transparent, and intelligent local governance through technology.*
