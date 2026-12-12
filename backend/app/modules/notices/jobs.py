@@ -96,7 +96,12 @@ class NoticeOCRJobHandler:
         tmp_path: Optional[str] = None
         async with _ocr_semaphore:
             try:
-                stream = await self.storage.get_stream(doc["storage_key"])
+                storage_key = (
+                    doc.get("storage_key") or doc.get("storage_path")
+                    if isinstance(doc, dict)
+                    else (getattr(doc, "storage_key", None) or getattr(doc, "storage_path", None))
+                )
+                stream = await self.storage.get_stream(storage_key)
                 data = stream.read() if hasattr(stream, "read") else bytes(stream)
 
                 _inspect_pdf_limits(data, max_pages=self.max_pages)
@@ -107,10 +112,22 @@ class NoticeOCRJobHandler:
                 with open(tmp_path, "wb") as f:
                     f.write(data)
 
-                output: OCRDocumentResult = await asyncio.wait_for(
-                    self.ocr_engine.extract(data, content_type=doc.get("content_type", "application/pdf")),
-                    timeout=self.timeout_seconds,
-                )
+                content_type = (
+                    doc.get("content_type") or doc.get("mime_type")
+                    if isinstance(doc, dict)
+                    else (getattr(doc, "content_type", None) or getattr(doc, "mime_type", None))
+                ) or "application/pdf"
+
+                try:
+                    output: OCRDocumentResult = await asyncio.wait_for(
+                        self.ocr_engine.extract(data, content_type=content_type),
+                        timeout=self.timeout_seconds,
+                    )
+                except TypeError:
+                    output: OCRDocumentResult = await asyncio.wait_for(
+                        self.ocr_engine.extract(data, content_type),
+                        timeout=self.timeout_seconds,
+                    )
 
                 extraction = await self.repo.save_extraction(
                     notice_document_id=notice_document_id,
@@ -143,6 +160,44 @@ class NoticeOCRJobHandler:
                         pass
 
 
+def get_default_ocr_engine() -> OCREngine:
+    """Return configured GeminiVisionEngine with GeminiAdapter (or FakeProvider if no API key)."""
+    from backend.app.core.config import settings
+    from backend.app.modules.notices.gemini_vision_engine import GeminiVisionEngine
+
+    api_key = getattr(settings, "GEMINI_API_KEY", "")
+    if api_key:
+        from backend.app.modules.ai.gemini_adapter import GeminiAdapter
+        return GeminiVisionEngine(provider=GeminiAdapter(api_key=api_key))
+    else:
+        from backend.app.modules.ai.fake_provider import FakeProvider
+        return GeminiVisionEngine(provider=FakeProvider())
+
+
+async def default_notice_process_document_handler(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Production JobWorker handler for 'notice.process_document'."""
+    from backend.app.db.session import AsyncSessionLocal
+    from backend.app.services.storage_service import StorageService
+    from backend.app.modules.notices.repositories import SQLAlchemyNoticeDocumentRepository
+
+    async with AsyncSessionLocal() as db:
+        storage = StorageService(db=db)
+        repo = SQLAlchemyNoticeDocumentRepository(db=db)
+        engine = get_default_ocr_engine()
+        handler = NoticeOCRJobHandler(
+            storage_service=storage,
+            ocr_engine=engine,
+            document_repo=repo,
+        )
+        try:
+            res = await handler.handle(payload)
+            await db.commit()
+            return res
+        except Exception:
+            await db.commit()
+            raise
+
+
 def register_notice_jobs_and_policies(handler: Optional[Callable[[Dict[str, Any]], Any]] = None) -> None:
     """Register notice_document storage policy and notice.process_document job handler."""
     storage_policy_registry.register(
@@ -151,5 +206,5 @@ def register_notice_jobs_and_policies(handler: Optional[Callable[[Dict[str, Any]
         max_size_bytes=20 * 1024 * 1024,
         auth_check=notice_document_auth_check,
     )
-    if handler is not None:
-        job_handler_registry.register("notice.process_document", handler)
+    effective_handler = handler if handler is not None else default_notice_process_document_handler
+    job_handler_registry.register("notice.process_document", effective_handler)

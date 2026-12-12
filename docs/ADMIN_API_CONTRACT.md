@@ -62,7 +62,17 @@ Administrative endpoints require one of:
 ### Administrative Endpoints
 - `POST /api/v1/notices/upload-document`
   - **Auth**: `require_role(ward_official, municipality_admin, super_admin)`
-  - **Response `201 Created`**: `NoticeDocumentUploadResponse`
+  - **Request**: Multipart file (`file`: `.pdf`, `.png`, `.jpg`)
+  - **Behavior**: Uploads and validates document to secure storage (`purpose="notice_document"`). Automatically submits OCR job (`notice.process_document`, version 1) to persistent database-backed `JobQueue` with idempotency key `ocr-{document_id}-v1`.
+  - **Response `201 Created`**: `NoticeDocumentUploadResponse` (`document_id`, `filename`, `storage_path`, `mime_type`, `file_size_bytes`, `checksum_sha256`, `uploaded_at`).
+- `POST /api/v1/notices/{document_id}/process-ocr`
+  - **Auth**: `require_role(ward_official, municipality_admin, super_admin)`
+  - **Behavior**: Triggers asynchronous OCR extraction via persistent `JobQueue` (idempotent for version 1).
+  - **Response `202 Accepted`**: `NoticeExtractionStartResponse` (`job_id`, `document_id`, `status: "processing"`).
+- `POST /api/v1/notices/{notice_id}/reprocess`
+  - **Auth**: Authorized officials (`require_role(...)` or `notice_document_auth_check`)
+  - **Behavior**: Re-enqueues OCR extraction for a new version (version 2) on the same persistent `JobQueue` without mutating or overwriting the original document or version 1 extraction.
+  - **Response `200 OK`**: `{"status": "queued", "job_id": "...", "notice_id": "..."}`.
 - `GET /api/v1/notices/{notice_id}/extraction`
   - **Auth**: `require_role(ward_official, municipality_admin, super_admin)`
   - **Response `200 OK`**: `ExtractionResult` (`raw_ocr_text`, `extracted_fields`, `confidence_scores`, `extraction_warnings`, `ai_provider`, `model_version`).

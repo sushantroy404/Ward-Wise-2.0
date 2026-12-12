@@ -62,6 +62,16 @@ async def upload_notice_document(
         storage_service=storage_service,
         request_id=x_request_id,
     )
+    # Standardize OCR processing on persistent JobQueue
+    from backend.app.services.job_queue import JobQueue
+
+    q = JobQueue(db)
+    await q.enqueue(
+        "notice.process_document",
+        {"notice_document_id": doc.id, "version": 1},
+        idempotency_key=f"ocr-{doc.id}-v1",
+        request_id=x_request_id,
+    )
     await db.commit()
     return NoticeDocumentUploadResponse(
         document_id=doc.id,
@@ -85,24 +95,29 @@ async def upload_notice_document(
 )
 async def process_ocr(
     document_id: str,
-    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
     x_request_id: Optional[str] = Header(None),
 ) -> NoticeExtractionStartResponse:
-    doc = await notice_service.start_processing(
-        db=db,
-        document_id=document_id,
-        actor=current_user,
-        job_queue=background_jobs,
-        event_bus=event_bus,
-        background_tasks=background_tasks,
-        ocr_task_fn=_dummy_ocr_task,
+    from backend.app.services.job_queue import JobQueue
+
+    res = await db.execute(
+        select(NoticeDocument).where(NoticeDocument.id == document_id, NoticeDocument.is_deleted == False)
+    )
+    doc = res.scalar_one_or_none()
+    if not doc:
+        raise NotFoundException("NoticeDocument not found")
+
+    q = JobQueue(db)
+    job_id = await q.enqueue(
+        "notice.process_document",
+        {"notice_document_id": doc.id, "version": 1},
+        idempotency_key=f"ocr-{doc.id}-v1",
         request_id=x_request_id,
     )
     await db.commit()
     return NoticeExtractionStartResponse(
-        job_id=f"job_{doc.id}",
+        job_id=job_id,
         document_id=doc.id,
         status="processing",
     )
