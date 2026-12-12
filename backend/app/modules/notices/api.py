@@ -7,6 +7,7 @@ but MUST REMAIN UNREGISTERED in backend.app.api.v1.api.py until Person 1
 performs central router integration in Phase 6 / Integration Support.
 """
 
+import math
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,10 @@ from backend.app.modules.notices.models import NoticeAuditEvent
 from backend.app.modules.notices.schemas import (
     GovernmentNoticeResponse,
     NoticeDocumentUploadResponse,
+    NoticeDraftDetailResponse,
+    NoticeDraftListResponse,
+    NoticeDraftSummaryResponse,
+    NoticeDraftUpdate,
     NoticeExtractionStartResponse,
     NoticeReviewRequest,
     NoticeReviewResponse,
@@ -152,6 +157,90 @@ async def create_draft(
         "status": draft.status,
         "created_by_user_id": draft.created_by_user_id,
     }
+
+
+# ------------------------------------------------------------------------------
+# 3b. List Drafts (Administrative with Ward Scope & Status Filter)
+# ------------------------------------------------------------------------------
+@router.get(
+    "/drafts",
+    response_model=NoticeDraftListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List notice drafts with administrative filtering and pagination",
+)
+async def list_notice_drafts(
+    status: Optional[str] = Query(None, description="Filter by draft status (e.g. drafted, in_review, approved, rejected)"),
+    ward_number: Optional[int] = Query(None, description="Filter by ward number"),
+    page: int = Query(1, ge=1, description="Page number"),
+    limit: int = Query(20, ge=1, le=100, description="Items per page"),
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> NoticeDraftListResponse:
+    items, total = await notice_service.list_drafts(
+        db=db,
+        actor=current_user,
+        status=status,
+        ward_number=ward_number,
+        page=page,
+        limit=limit,
+    )
+    pages = math.ceil(total / limit) if total > 0 else 1
+    return NoticeDraftListResponse(
+        items=[NoticeDraftSummaryResponse.model_validate(item) for item in items],
+        total=total,
+        page=page,
+        limit=limit,
+        pages=pages,
+    )
+
+
+# ------------------------------------------------------------------------------
+# 3c. Retrieve Draft Details
+# ------------------------------------------------------------------------------
+@router.get(
+    "/drafts/{draft_id}",
+    response_model=NoticeDraftDetailResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Retrieve full notice draft details with document, extraction, and reviews",
+)
+async def get_notice_draft(
+    draft_id: str,
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> NoticeDraftDetailResponse:
+    draft_data = await notice_service.get_draft(
+        db=db,
+        draft_id=draft_id,
+        actor=current_user,
+    )
+    return NoticeDraftDetailResponse.model_validate(draft_data)
+
+
+# ------------------------------------------------------------------------------
+# 3d. Update Draft
+# ------------------------------------------------------------------------------
+@router.patch(
+    "/drafts/{draft_id}",
+    response_model=NoticeDraftDetailResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Update editable draft fields while preserving documents and recording audit events",
+)
+async def update_notice_draft(
+    draft_id: str,
+    payload: NoticeDraftUpdate,
+    current_user: User = Depends(require_role(UserRole.WARD_OFFICIAL, UserRole.MUNICIPALITY_ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    x_request_id: Optional[str] = Header(None),
+) -> NoticeDraftDetailResponse:
+    updated_draft = await notice_service.update_draft(
+        db=db,
+        draft_id=draft_id,
+        actor=current_user,
+        payload=payload,
+        request_id=x_request_id,
+    )
+    await db.commit()
+    return NoticeDraftDetailResponse.model_validate(updated_draft)
 
 
 # ------------------------------------------------------------------------------

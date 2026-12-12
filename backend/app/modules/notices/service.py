@@ -17,9 +17,9 @@ Fulfills Phase 5 Requirements (Person 3):
 from datetime import datetime
 import hashlib
 import logging
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 from fastapi import BackgroundTasks, UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.exceptions import (
@@ -50,6 +50,7 @@ from backend.app.modules.notices.models import (
     ReviewDecision,
 )
 from backend.app.schemas.post import PostCreate
+from backend.app.modules.notices.schemas import NoticeDraftUpdate
 
 logger = logging.getLogger("wardwise.notices.service")
 
@@ -622,6 +623,249 @@ class NoticeService:
             .order_by(NoticeAuditEvent.timestamp.asc())
         )
         return list(res.scalars().all())
+
+    # --------------------------------------------------------------------------
+    # 10. List Drafts (Administrative with Ward Scope & Status Filtering)
+    # --------------------------------------------------------------------------
+    async def list_drafts(
+        self,
+        db: AsyncSession,
+        actor: User,
+        status: Optional[str] = None,
+        ward_number: Optional[int] = None,
+        page: int = 1,
+        limit: int = 20,
+    ) -> Tuple[List[NoticeDraft], int]:
+        """List notice drafts with pagination, status filtering, and administrative ward scoping."""
+        if actor.role not in ALLOWED_EDITORS:
+            raise ForbiddenException("User does not have administrative access to view notice drafts")
+
+        # Ward scoping check
+        if actor.role == UserRole.WARD_OFFICIAL and actor.ward_number is not None:
+            if ward_number is not None and ward_number != actor.ward_number:
+                raise ForbiddenException("Cannot query drafts from another ward")
+            effective_ward = actor.ward_number
+        else:
+            effective_ward = ward_number
+
+        # Status validation
+        if status is not None:
+            valid_statuses = {"drafted", "in_review", "approved", "rejected", "published", "archived"}
+            if status not in valid_statuses:
+                raise BadRequestException(
+                    f"Invalid status filter '{status}'. Valid statuses: {sorted(list(valid_statuses))}"
+                )
+
+        stmt = select(NoticeDraft)
+        count_stmt = select(func.count(NoticeDraft.id))
+
+        if status:
+            stmt = stmt.where(NoticeDraft.status == status)
+            count_stmt = count_stmt.where(NoticeDraft.status == status)
+
+        if effective_ward is not None:
+            stmt = stmt.where(NoticeDraft.ward_number == effective_ward)
+            count_stmt = count_stmt.where(NoticeDraft.ward_number == effective_ward)
+
+        # Count total
+        count_res = await db.execute(count_stmt)
+        total = count_res.scalar_one() or 0
+
+        # Pagination & ordering
+        offset = (page - 1) * limit
+        stmt = stmt.order_by(NoticeDraft.created_at.desc()).limit(limit).offset(offset)
+        result = await db.execute(stmt)
+        items = list(result.scalars().all())
+
+        return items, total
+
+    # --------------------------------------------------------------------------
+    # 11. Retrieve Draft Details (with Document, Extraction, Reviews, Publication)
+    # --------------------------------------------------------------------------
+    async def get_draft(
+        self,
+        db: AsyncSession,
+        draft_id: str,
+        actor: User,
+    ) -> Dict[str, Any]:
+        """Retrieve full draft record including document metadata, extraction, reviews, and publication state."""
+        if actor.role not in ALLOWED_EDITORS:
+            raise ForbiddenException("User does not have administrative access to view notice drafts")
+
+        res = await db.execute(select(NoticeDraft).where(NoticeDraft.id == draft_id))
+        draft = res.scalar_one_or_none()
+        if not draft:
+            raise NotFoundException(f"NoticeDraft '{draft_id}' not found")
+
+        # Scope restrictions: Ward officials cannot access drafts from another ward
+        if actor.role == UserRole.WARD_OFFICIAL and actor.ward_number is not None:
+            if draft.ward_number is not None and draft.ward_number != actor.ward_number:
+                raise ForbiddenException("Cannot access drafts from another ward")
+
+        # Linked document metadata & extraction info
+        doc_meta = None
+        ext_info = None
+        if draft.extraction_id:
+            ext_res = await db.execute(
+                select(ExtractionResult).where(ExtractionResult.id == draft.extraction_id)
+            )
+            ext = ext_res.scalar_one_or_none()
+            if ext:
+                ext_info = {
+                    "id": ext.id,
+                    "document_id": ext.document_id,
+                    "ai_provider": ext.ai_provider,
+                    "model_version": ext.model_version,
+                    "raw_ocr_text": ext.raw_ocr_text,
+                    "extracted_fields": ext.extracted_fields,
+                    "confidence_scores": ext.confidence_scores,
+                    "extraction_warnings": ext.extraction_warnings,
+                    "created_at": ext.created_at,
+                }
+                # Find document metadata (safe: no storage_path or secrets)
+                doc_res = await db.execute(
+                    select(NoticeDocument).where(NoticeDocument.id == ext.document_id)
+                )
+                doc = doc_res.scalar_one_or_none()
+                if doc:
+                    doc_meta = {
+                        "id": doc.id,
+                        "filename": doc.filename,
+                        "mime_type": doc.mime_type,
+                        "file_size_bytes": doc.file_size_bytes,
+                        "checksum_sha256": doc.checksum_sha256,
+                        "uploaded_at": doc.created_at,
+                    }
+
+        # Review history
+        reviews_res = await db.execute(
+            select(ReviewDecision)
+            .where(ReviewDecision.draft_id == draft.id)
+            .order_by(ReviewDecision.reviewed_at.asc())
+        )
+        reviews = [
+            {
+                "id": r.id,
+                "reviewer_user_id": r.reviewer_user_id,
+                "decision": r.decision,
+                "feedback_notes": r.feedback_notes,
+                "reviewed_at": r.reviewed_at,
+            }
+            for r in reviews_res.scalars().all()
+        ]
+
+        # Publication state
+        notice_res = await db.execute(
+            select(GovernmentNotice).where(GovernmentNotice.id == draft.id)
+        )
+        published_notice = notice_res.scalar_one_or_none()
+        publication_state = {
+            "is_published": published_notice is not None or draft.status == "published",
+            "published_notice_id": published_notice.id if published_notice else None,
+            "canonical_post_id": published_notice.canonical_post_id if published_notice else None,
+            "published_at": published_notice.published_at if published_notice else None,
+        }
+
+        return {
+            "id": draft.id,
+            "title_nepali": draft.title_nepali,
+            "title_english": draft.title_english,
+            "category": draft.category,
+            "ward_number": draft.ward_number,
+            "issuer": draft.issuer,
+            "published_date_bs": draft.published_date_bs,
+            "published_date_ad": draft.published_date_ad,
+            "summary_nepali": draft.summary_nepali,
+            "summary_english": draft.summary_english,
+            "priority": draft.priority,
+            "status": draft.status,
+            "extraction_id": draft.extraction_id,
+            "created_by_user_id": draft.created_by_user_id,
+            "created_at": draft.created_at,
+            "updated_at": draft.updated_at,
+            "document": doc_meta,
+            "extraction": ext_info,
+            "reviews": reviews,
+            "publication": publication_state,
+        }
+
+    # --------------------------------------------------------------------------
+    # 12. Update Draft (Field Updates, Scope Protection, Lifecycle & Audit)
+    # --------------------------------------------------------------------------
+    async def update_draft(
+        self,
+        db: AsyncSession,
+        draft_id: str,
+        actor: User,
+        payload: NoticeDraftUpdate,
+        request_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Update draft metadata while preserving documents and recording audit events."""
+        if actor.role not in ALLOWED_EDITORS:
+            raise ForbiddenException("User does not have administrative access to update notice drafts")
+
+        res = await db.execute(select(NoticeDraft).where(NoticeDraft.id == draft_id))
+        draft = res.scalar_one_or_none()
+        if not draft:
+            raise NotFoundException(f"NoticeDraft '{draft_id}' not found")
+
+        # Arbitrary status transition prohibition
+        if payload.status is not None:
+            raise BadRequestException(
+                "Arbitrary status transitions are not permitted via PATCH. Use the dedicated submit-review, decide, or publish endpoints."
+            )
+
+        # Permitted lifecycle state check:
+        # Only drafted, in_review, and rejected drafts can be edited.
+        EDITABLE_STATUSES = {
+            NoticeStatus.DRAFTED.value,
+            NoticeStatus.IN_REVIEW.value,
+            NoticeStatus.REJECTED.value,
+        }
+        if draft.status not in EDITABLE_STATUSES:
+            raise BadRequestException(
+                f"Cannot edit draft in '{draft.status}' status. Only drafts in 'drafted', 'in_review', or 'rejected' states can be modified."
+            )
+
+        # Cross-ward protection
+        if actor.role == UserRole.WARD_OFFICIAL and actor.ward_number is not None:
+            if draft.ward_number is not None and draft.ward_number != actor.ward_number:
+                raise ForbiddenException("Cannot modify drafts from another ward")
+            if payload.ward_number is not None and payload.ward_number != actor.ward_number:
+                raise ForbiddenException("Cannot assign draft to another ward")
+
+        # Extract fields to update
+        update_data = payload.model_dump(exclude_unset=True)
+        changed_fields = {}
+        for field, new_value in update_data.items():
+            if field == "status":
+                continue
+            old_value = getattr(draft, field, None)
+            if old_value != new_value:
+                setattr(draft, field, new_value)
+                changed_fields[field] = {
+                    "old": str(old_value) if old_value is not None else None,
+                    "new": str(new_value) if new_value is not None else None,
+                }
+
+        if changed_fields:
+            draft.updated_at = datetime.utcnow()
+            await db.flush()
+
+            # Record audit event
+            await self._log_audit_event(
+                db=db,
+                notice_id=draft.id,
+                actor_id=actor.id,
+                from_status=draft.status,
+                to_status=draft.status,
+                reason="Draft fields updated",
+                request_id=request_id,
+                extra_metadata={"changed_fields": list(changed_fields.keys()), "changes": changed_fields},
+            )
+
+        # Return full detail
+        return await self.get_draft(db=db, draft_id=draft.id, actor=actor)
 
 
 notice_service = NoticeService()
