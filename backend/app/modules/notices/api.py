@@ -10,16 +10,24 @@ performs central router integration in Phase 6 / Integration Support.
 import math
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, Query, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.background import background_jobs
 from backend.app.core.dependencies import get_current_user, require_role
 from backend.app.core.events import event_bus
+from backend.app.core.exceptions import NotFoundException
 from backend.app.core.storage import StorageService
 from backend.app.db.session import get_db
 from backend.app.models.user import User, UserRole
 from backend.app.modules.notices.domain_schemas import NoticeMetadata
-from backend.app.modules.notices.models import NoticeAuditEvent
+from backend.app.modules.notices.models import (
+    ExtractionResult,
+    GovernmentNotice,
+    NoticeAuditEvent,
+    NoticeDocument,
+    NoticeDraft,
+)
 from backend.app.modules.notices.schemas import (
     GovernmentNoticeResponse,
     NoticeDocumentUploadResponse,
@@ -394,6 +402,8 @@ async def get_notice_audit_trail(
 
 
 @router.get("")
+@router.get("/", include_in_schema=False)
+@router.get("/public")
 async def list_notices(
     status: Optional[str] = None,
     ward_number: Optional[int] = None,
@@ -424,9 +434,16 @@ async def list_notices(
             "id": n.id,
             "title_nepali": n.title_nepali,
             "title_english": n.title_english,
+            "category": n.category,
             "status": n.status,
             "ward_number": n.ward_number,
             "issuer": n.issuer,
+            "published_date_bs": n.published_date_bs,
+            "published_date_ad": n.published_date_ad,
+            "summary_nepali": n.summary_nepali,
+            "summary_english": n.summary_english,
+            "document_url": f"/api/v1/notices/{n.id}/document" if n.original_document_id else None,
+            "canonical_post_id": n.canonical_post_id,
             "created_at": n.created_at,
         }
         for n in res.scalars().all()
