@@ -101,7 +101,7 @@ async def test_ocr_document_validation_and_bomb_protection():
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # Unsupported / corrupt file
         res_bad = await client.post(
-            "/api/v1/notices/notices/upload-document",
+            "/api/v1/notices/upload-document",
             files={"file": ("corrupt.bin", io.BytesIO(b"\x00\xff\x00\xff"), "application/octet-stream")},
             headers=_auth_headers(official),
         )
@@ -113,7 +113,7 @@ async def test_ocr_document_validation_and_bomb_protection():
             zf.writestr("bomb.txt", b"A" * 10000)
         buf.seek(0)
         res_zip = await client.post(
-            "/api/v1/notices/notices/upload-document",
+            "/api/v1/notices/upload-document",
             files={"file": ("bomb.zip", buf, "application/zip")},
             headers=_auth_headers(official),
         )
@@ -123,12 +123,12 @@ async def test_ocr_document_validation_and_bomb_protection():
         pdf_bytes = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF"
         results = await asyncio.gather(
             client.post(
-                "/api/v1/notices/notices/upload-document",
+                "/api/v1/notices/upload-document",
                 files={"file": ("n1.pdf", io.BytesIO(pdf_bytes), "application/pdf")},
                 headers=_auth_headers(official),
             ),
             client.post(
-                "/api/v1/notices/notices/upload-document",
+                "/api/v1/notices/upload-document",
                 files={"file": ("n2.pdf", io.BytesIO(pdf_bytes), "application/pdf")},
                 headers=_auth_headers(official),
             ),
@@ -165,7 +165,7 @@ async def test_notice_workflow_unauthorized_and_illegal_transitions():
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         pdf_bytes = b"%PDF-1.4\n%%EOF"
         res_unauth = await client.post(
-            "/api/v1/notices/notices/upload-document",
+            "/api/v1/notices/upload-document",
             files={"file": ("unauth.pdf", io.BytesIO(pdf_bytes), "application/pdf")},
             headers=_auth_headers(citizen),
         )
@@ -173,7 +173,7 @@ async def test_notice_workflow_unauthorized_and_illegal_transitions():
 
         # Illegal transition on non-existent draft
         res_illegal = await client.post(
-            f"/api/v1/notices/notices/publish/{uuid.uuid4()}",
+            f"/api/v1/notices/publish/{uuid.uuid4()}",
             headers=_auth_headers(citizen),
         )
         assert res_illegal.status_code in (400, 403, 404)
